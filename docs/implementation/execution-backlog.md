@@ -1,5 +1,17 @@
 # Execution Backlog
 
+## 2026-12-16 · Navegação e delegação
+
+- [Piloto opcional](../operations/browser-mission.md) de leitura, fila limitada,
+  isolamento sob demanda e revisão canônica. Diferenciar contêiner de VM e
+  execução de roteiro de decisão autônoma por modelo.
+- Browser Live: proposta por capacidade, leitura do estado do DOM limitado
+  e painel opt-in de recibos e cancelamento, sem ativação no chat diário.
+- Próximos critérios: seleção de ações pelo modelo com página inédita e
+  controle negativo, aceite visual do Pulse, retomada com reconciliação
+  física após queda do host e separação entre dois perfis de navegador.
+  Não conectar contas ou destinos reais antes de revisão específica.
+
 ## 2026-12-16 · Alpha privada
 
 - P0 · [Ensaio de instalação](../operations/private-alpha.md) em Windows

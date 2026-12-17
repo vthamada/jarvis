@@ -280,7 +280,8 @@ export function createLiveController({ transport = globalThis.fetch, onState = (
     }
     const response = await transport(path, { method, headers, mode: "same-origin", credentials: "same-origin",
       cache: "no-store", redirect: "error", signal, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    const value = await responseJson(response, path === "/api/job-activity" ? 8192 : 2097152, history);
+    const maxBytes = path === "/api/job-activity" ? 8192 : path.startsWith("/api/browser-missions") ? 16384 : 2097152;
+    const value = await responseJson(response, maxBytes, history);
     if (!response.ok) {
       // A refusal before admission is not an uncertain write. A transport
       // exception, a missing receipt or a different status cannot assert it.
@@ -587,6 +588,7 @@ export function createLiveController({ transport = globalThis.fetch, onState = (
     const value = await conversationRequest("/api/capabilities", { signal });
     if (selected !== confirmedConversation) fail("wait_stopped");
     const fields = ["generative", "conversation", "dialogue", "job_activity", "voice", "history", "agent_profiles"];
+    if (value?.browser_missions === true) fields.push("browser_missions");
     if (!exact(value, ["schema_version", ...fields]) || value.schema_version !== "jarvis-local-capabilities-v1" ||
       fields.some(key => typeof value[key] !== "boolean") ||
       [value.generative, value.conversation, value.dialogue].filter(Boolean).length > 1) fail("invalid_response");
@@ -796,20 +798,23 @@ export function createLiveController({ transport = globalThis.fetch, onState = (
       throw new Error(httpErrors.has(error?.message) || clientErrors.has(error?.message) ? error.message : "network_error");
     }
   };
-  const readJobActivity = async ({ signal } = {}) => {
+  const activitySnapshot = async (path, field, schema, signal, method = "GET") => {
     let lifetime = null;
     try {
       paired();
       lifetime = authLifetime;
       const expectedSession = auth.session_ref, expectedCsrf = auth.csrf_token;
-      const { value, status } = await request("/api/job-activity", "GET", undefined, signal);
+      if (signal?.aborted) fail("wait_stopped");
+      const { value, status } = await request(path, method, method === "POST" ? {} : undefined,
+        signal, expectedCsrf, field === "missions");
       // Activity has independent waiting state and must not change a conversation
       // ticket, final or consent. Refuse a late response after session retirement.
       paired();
       if (authLifetime !== lifetime || auth.session_ref !== expectedSession ||
         auth.csrf_token !== expectedCsrf) fail("foreign_session");
-      if (status !== 200 || !exact(value, ["schema_version", "session_ref", "activity"]) ||
-        value.schema_version !== "jarvis-local-job-activity-v1" ||
+      if (signal?.aborted) fail("wait_stopped");
+      if (status !== 200 || !exact(value, ["schema_version", "session_ref", field]) ||
+        value.schema_version !== schema ||
         value.session_ref !== expectedSession) fail("invalid_response");
       return value; // The activity panel validates the exact bounded inner schema.
     } catch (error) {
@@ -818,6 +823,15 @@ export function createLiveController({ transport = globalThis.fetch, onState = (
         ["session_refused", "csrf_refused", "foreign_session"].includes(code)) invalidate("disconnected", code);
       throw new Error(code);
     }
+  };
+  const readJobActivity = ({ signal } = {}) =>
+    activitySnapshot("/api/job-activity", "activity", "jarvis-local-job-activity-v1", signal);
+  const readBrowserMissions = ({ signal } = {}) =>
+    activitySnapshot("/api/browser-missions", "missions", "jarvis-local-browser-missions-v1", signal);
+  const cancelBrowserMission = async (id, { signal } = {}) => {
+    if (typeof id !== "string" || !/^browser-[a-f0-9]{32}$/.test(id)) fail("invalid_response");
+    return activitySnapshot("/api/browser-missions/" + id + "/cancel", "missions",
+      "jarvis-local-browser-missions-v1", signal, "POST");
   };
   const voiceRequest = async (path, { method = "GET", body, headers: supplied = {}, signal,
     binary = false } = {}) => {
@@ -886,7 +900,7 @@ export function createLiveController({ transport = globalThis.fetch, onState = (
     }
   };
   return Object.freeze({ initialize, restoreSession, pair, submit, submitGenerative, submitConversation, submitDialogue, recover, stopWaiting, disconnect, pageHide,
-    cancelTicket, readConversationPreviews,
+    cancelTicket, readConversationPreviews, readBrowserMissions, cancelBrowserMission,
     getState, getExpiresAt: () => expires, readCapabilities, readJobActivity, voiceRequest, readConversationList, readConversationTurns,
     agentProfilesRequest, nativeAccountRequest, readAgentContext, groupChatRequest,
     selectConversation, createConversation: (options) => selectConversation(null, options), clearConversationView });

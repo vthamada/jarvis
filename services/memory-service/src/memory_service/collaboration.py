@@ -1364,6 +1364,77 @@ class CollaborationRepository:
                     group_id=run["group_id"], run_id=run["run_id"], status=status,
                     error_code=error_code)
 
+    def browser_review(self, *, owner_ref, binding, consent=False, receipt_sha256=None):
+        """Atomic one-mission consent and content-free receipt. No generic task or chat."""
+        owner_ref = _owner(owner_ref)
+        if (type(binding) is not dict or set(binding) != {
+            "mission_id", "order_id", "group_id", "reader_id", "reviewer_id",
+            "reader_revision", "reviewer_revision",
+        } or type(consent) is not bool or consent and receipt_sha256 is not None
+                or receipt_sha256 is not None and (
+                    type(receipt_sha256) is not str or not _PLAN_DIGEST.fullmatch(receipt_sha256)
+                )):
+            raise CollaborationRefused()
+        mission = _identifier(binding["mission_id"])
+        group = _identifier(binding["group_id"])
+        source = _identifier(binding["reader_id"])
+        target = _identifier(binding["reviewer_id"])
+        if (not re.fullmatch("browser-[0-9a-f]{32}", mission) or source == target
+                or _identifier(binding["order_id"]) not in ("P-101", "P-202", "P-303")):
+            raise CollaborationRefused()
+        write = consent or receipt_sha256 is not None
+        with self._connection(write=write) as connection:
+            if not write:
+                connection.execute("BEGIN")
+            members = self._group(connection, owner_ref, group)["agent_ids"]
+            for agent, epoch in ((source, "reader_revision"), (target, "reviewer_revision")):
+                row = self._agent(connection, owner_ref, agent, active=True)
+                if (agent not in members or type(binding[epoch]) is not int
+                        or binding[epoch] != row["revision"]):
+                    raise CollaborationRefused()
+            # A scoped consent does not undo an explicit denial. A changed edge
+            # (including revoke + grant) invalidates an outstanding mandate.
+            grant = connection.execute(
+                "SELECT allowed,revision FROM collaboration_grants "
+                "WHERE owner_ref=? AND from_agent_id=? AND to_agent_id=?",
+                (owner_ref, source, target),
+            ).fetchone()
+            if grant is not None and grant["allowed"] != 1:
+                raise CollaborationRefused()
+            revision = None if grant is None else grant["revision"]
+            material = ["orders-v1", owner_ref, binding, revision]
+            digest = hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
+            scope = dict(mission_id=mission, scope_sha256=digest,
+                         from_agent_id=source, to_agent_id=target)
+            bound = "collaboration.browser_review_bound"
+            done = "collaboration.browser_review_recorded"
+            events = connection.execute(
+                "SELECT group_id,event_type,details FROM collaboration_events WHERE owner_ref=? "
+                "AND event_type IN (?,?) AND json_extract(details,'$.mission_id')=? "
+                "ORDER BY event_id LIMIT 3", (owner_ref, bound, done, mission),
+            ).fetchall()
+            if not events:
+                if not consent:
+                    raise CollaborationRefused()
+                self._event(connection, owner_ref, bound, group_id=group, **scope)
+                return None
+            if (len(events) > 2 or any(e["group_id"] != group for e in events)
+                    or events[0]["event_type"] != bound
+                    or json.loads(events[0]["details"]) != scope):
+                raise CollaborationRefused()
+            if len(events) == 2:
+                stored = json.loads(events[1]["details"])
+                saved = stored.pop("receipt_sha256", None)
+                if (events[1]["event_type"] != done or stored != scope or type(saved) is not str
+                        or not _PLAN_DIGEST.fullmatch(saved)
+                        or receipt_sha256 is not None and receipt_sha256 != saved):
+                    raise CollaborationRefused()
+                return saved
+            if receipt_sha256 is not None:
+                self._event(connection, owner_ref, done, group_id=group,
+                            receipt_sha256=receipt_sha256, **scope)
+            return receipt_sha256
+
     def events(self, *, owner_ref, group_id=None):
         owner_ref = _owner(owner_ref)
         if group_id is not None:

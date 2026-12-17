@@ -4,6 +4,7 @@ import { projectConversationResult } from "./live-conversation-projection.mjs";
 import { projectDialogueResult } from "./live-dialogue-projection.mjs";
 import { projectDialogueToolsResult } from "./live-dialogue-tools-projection.mjs";
 import { createJobActivityPanel } from "./live-job-activity.mjs";
+import { createBrowserMissionsPanel } from "./live-browser-missions.mjs";
 import { createLivePresence } from "./live-presence.mjs";
 import { createLiveVoiceControls } from "./live-voice-controls.mjs";
 import { createWindowReview } from "./live-window-review.mjs";
@@ -114,6 +115,7 @@ function syncWaitTimer(active) {
 }
 let submissionChoice = null, submissionFocusIntent = false;
 let jobActivityPanel = null, livePresence = null, voiceControls = null;
+let browserMissions = null;
 let windowReview = null;
 let historyPanel = null, historyLoads = 0, archiveEpoch = 0, activeArchive = null, historyCursor = null;
 let archiveHasRows = false;
@@ -461,6 +463,11 @@ function render(state) {
   node("live-shell").dataset.paired = String(paired);
   windowReview?.setSession(paired && !groupOpen && !pageRetiring ? state.sessionRef : null);
   jobActivityPanel?.setSession(paired ? state.sessionRef : null);
+  if (paired && hostModes?.browser_missions === true && !pageRetiring) {
+    browserMissions ??= createBrowserMissionsPanel({ document,
+      read: controller.readBrowserMissions, cancel: controller.cancelBrowserMission });
+    browserMissions.setSession(state.sessionRef);
+  } else browserMissions?.setSession(null);
   livePresence?.update({ status: state.status, paired, errorCode: state.errorCode });
   voiceControls?.updateCore({ ...state, paired,
     ...(groupOpen ? { status: "waiting", result: null } : {}) });

@@ -65,6 +65,7 @@ apps/jarvis_web/conversation-pack.mjs
 apps/jarvis_web/fixtures.mjs
 apps/jarvis_web/live-agent-profiles.mjs
 apps/jarvis_web/live-app.mjs
+apps/jarvis_web/live-browser-missions.mjs
 apps/jarvis_web/live-chat-presence.mjs
 apps/jarvis_web/live-chat-view.mjs
 apps/jarvis_web/live-controller.mjs

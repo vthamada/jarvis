@@ -253,6 +253,16 @@ class CollaborationCoordinator:
     def events(self, *, group_id=None):
         return self._call("events", group_id=group_id)
 
+    def browser_review(self, *, binding, consent=False, receipt_sha256=None):
+        """One host-authorized local review. Never creates a generic delegation grant."""
+        if (type(consent) is not bool or consent and receipt_sha256 is not None
+                or type(binding) is not dict):
+            _refused()
+        return self._chat_call(
+            "browser_review", write=consent or receipt_sha256 is not None,
+            binding=dict(binding), consent=consent, receipt_sha256=receipt_sha256,
+        )
+
     def _chat_call(self, method, *, write=False, **values):
         # The current Web chat identity helper is intentionally host-local.
         # Generic CLI owners must not share its fixed canonical USER namespace.

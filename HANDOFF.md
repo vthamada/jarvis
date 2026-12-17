@@ -1,5 +1,24 @@
 # HANDOFF
 
+## 2026-12-16 · Browser Live, somente laboratório
+
+- [Execução e reversão](docs/operations/browser-mission.md): navegação pelo
+  estado visível, proposta de especialista vinculada à missão e Pulse local
+  pareado para consulta e cancelamento. Nenhuma conta ou URL externa.
+- A Alpha em separado recebe somente a leitura conjunta de identidade e
+  afinidade na emissão de tickets, sem cache de autoridade entre requisições.
+  Não inferir aceite físico do navegador a partir de testes com transporte
+  substituído ou do gate da Alpha.
+
+## 2026-12-16 · Candidata browser, fora da Alpha distribuível
+
+- [Missão de navegador](docs/operations/browser-mission.md): fila local
+  opt-in, leitura de formulário dinâmico em Chromium isolado, verificação
+  determinística por segundo perfil do Core, recibo persistido. Sem LLM,
+  rede do convidado, site de terceiros ou promoção ao chat diário.
+- Não empacotar esta candidata como Alpha sem revisar o inventário, a
+  imagem e o gate próprio. A execução do gate da Alpha não valida este delta.
+
 ## 2026-12-16 · Alpha privada, candidata isolada
 
 - [Instalação local e aceite](docs/operations/private-alpha.md): Windows x64

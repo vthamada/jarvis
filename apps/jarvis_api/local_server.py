@@ -42,6 +42,7 @@ ASSETS = {
     '/live-dialogue-tools-projection.mjs': (
         'live-dialogue-tools-projection.mjs', 'text/javascript; charset=utf-8'),
     "/live-job-activity.mjs": ("live-job-activity.mjs", "text/javascript; charset=utf-8"),
+    "/live-browser-missions.mjs": ("live-browser-missions.mjs", "text/javascript; charset=utf-8"),
     "/live-generative-projection.mjs": (
         "live-generative-projection.mjs", "text/javascript; charset=utf-8"
     ),
@@ -145,7 +146,8 @@ class LocalWebServer(ThreadingHTTPServer):
     request_queue_size = MAX_REQUEST_THREADS
 
     def __init__(self, service: object, port: int, auth: LocalAuth, job_activity_profile=None,
-                 voice_profile=None, voice_service=None):
+                 voice_profile=None, voice_service=None, browser_panel=None):
+        self.browser_panel = browser_panel
         if job_activity_profile is not None:
             from .job_activity_profile import JobActivityProfile
 
@@ -499,6 +501,18 @@ class LocalWebHandler(BaseHTTPRequestHandler):
             return token, self.server.auth.csrf(token, self.headers.get("X-Jarvis-CSRF", ""))
         return token, self.server.auth.authenticate(token)
 
+    def _browser_missions(self, token, identity, *, cancel=None):
+        panel = self.server.browser_panel
+        if panel is None:
+            raise LocalWebRejected("job_activity_disabled")
+        self._fence(token, identity)
+        items = panel(cancel=cancel)
+        self._json(200, {
+            "schema_version": "jarvis-local-browser-missions-v1",
+            "session_ref": identity.session_ref,
+            "missions": items,
+        }, fence=(token, identity, True))
+
     def _history_service(self):
         service = self.server.analysis_service
         if getattr(service, "history_enabled", False) is not True:
@@ -602,7 +616,11 @@ class LocalWebHandler(BaseHTTPRequestHandler):
                     )
                     return
                 token, identity = self._identity(csrf=True)
-                if self.path == "/api/native-account":
+                if match := re.fullmatch(r"/api/browser-missions/(browser-[a-f0-9]{32})/cancel",
+                                         self.path):
+                    self._body(set())
+                    self._browser_missions(token, identity, cancel=match[1])
+                elif self.path == "/api/native-account":
                     body = self._body({"action", "model_ref", "consent"}, optional=("challenge",))
                     if (body["action"] not in ("status", "login")
                             or ("challenge" in body) != (body["action"] == "login")
@@ -806,6 +824,8 @@ class LocalWebHandler(BaseHTTPRequestHandler):
                         "conversation": modes["conversation"] is True,
                         "dialogue": modes["dialogue"] is True,
                         "job_activity": self.server.job_activity_profile is not None,
+                        **({"browser_missions": True} if self.server.browser_panel is not None
+                           else {}),
                         "voice": bool(voice.get("asr_enabled") or voice.get("tts_enabled")),
                         "history": service.history_enabled is True,
                         "agent_profiles": service.agent_profiles_enabled is True,
@@ -905,6 +925,9 @@ class LocalWebHandler(BaseHTTPRequestHandler):
                 token, identity = self._identity(csrf=True)
                 result = service.get_result(identity, ticket)
                 self._json(200, result, fence=(token, identity, True))
+            elif self.path == "/api/browser-missions":
+                token, identity = self._identity(csrf=True)
+                self._browser_missions(token, identity)
             elif self.path == "/api/job-activity":
                 token, identity = self._identity(csrf=True)
                 profile = self.server.job_activity_profile
@@ -1035,9 +1058,9 @@ class LocalWebHandler(BaseHTTPRequestHandler):
 def create_server(
     service: object, port: int = 0, *, auth: LocalAuth | None = None,
     job_activity_profile=None,
-    voice_profile=None, voice_service=None,
+    voice_profile=None, voice_service=None, browser_panel=None,
 ) -> LocalWebServer:
     if type(port) is not int or not 0 <= port <= 65535:
         raise ValueError("invalid_port")
     return LocalWebServer(service, port, auth if auth is not None else LocalAuth(),
-                          job_activity_profile, voice_profile, voice_service)
+                          job_activity_profile, voice_profile, voice_service, browser_panel)

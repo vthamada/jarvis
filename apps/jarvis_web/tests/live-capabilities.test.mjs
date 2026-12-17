@@ -35,7 +35,9 @@ test("paired capability discovery authenticates and rejects mixed modes, unexpec
     assert.deepEqual(requests, [
       ["/api/session", "GET", undefined], ["/api/capabilities", "GET", session.csrf_token],
     ]);
-    for (const changed of [{conversation:true}, {voice:1}, {provider:"x"}, {schema_version:"v2"}]) {
+    answer = { ...caps, browser_missions: true };
+    assert.deepEqual(await controller.readCapabilities(), answer);
+    for (const changed of [{conversation:true}, {voice:1}, {provider:"x"}, {schema_version:"v2"}, {browser_missions:1}]) {
       answer = {...caps, ...changed};
       await assert.rejects(controller.readCapabilities(), /invalid_response/);
     }
