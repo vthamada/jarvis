@@ -22,6 +22,7 @@ from synthesis_engine.generative_analysis import _SENSITIVE_INPUT
 from orchestrator_service.canonical_history import select_canonical_history
 from shared.model_inference import ModelInferencePort
 from shared.model_tool_loop import (
+    FINAL_SYNTHESIS_RESERVE_SECONDS,
     RequiredReportUnavailable,
     ToolAuthorization,
     ToolCall,
@@ -78,6 +79,8 @@ class ModelToolLoopConfig:
     preserve_partial_reports: bool = False
     local_real_validation: bool = False
     report_coverage: ReportCoverageContract | None = field(default=None, repr=False)
+    prefetch_declared_reports: bool = False
+    reserve_final_synthesis: bool = False
 
     def __post_init__(self):
         if self.report_coverage is not None:
@@ -103,6 +106,19 @@ class ModelToolLoopConfig:
                 or type(self.local_real_validation) is not bool
                 or (self.preserve_partial_reports and not self.read_only_mission_pilot)
                 or (self.report_coverage is not None and not self.preserve_partial_reports)
+                or type(self.prefetch_declared_reports) is not bool
+                or type(self.reserve_final_synthesis) is not bool
+                or (self.prefetch_declared_reports and (
+                    self.report_coverage is None
+                    or not 1 <= len(
+                        set(self.report_coverage.required_report_ids)
+                        & set(self.reader.resource_ids)
+                    ) <= self.max_tool_calls
+                ))
+                or (self.reserve_final_synthesis and (
+                    not self.prefetch_declared_reports
+                    or self.timeout_seconds <= FINAL_SYNTHESIS_RESERVE_SECONDS
+                ))
                 or (self.read_only_mission_pilot
                     and (self.expected_evidence_mode != (
                              "live" if self.local_real_validation else "fixture"
@@ -137,6 +153,8 @@ def _config_binding(config):
         baseline += ("local_real_validation",)
     if config.report_coverage is not None:
         baseline += ("report_coverage", config.report_coverage.binding())
+    if config.prefetch_declared_reports:
+        baseline += ("prefetch_declared_reports", config.reserve_final_synthesis)
     return (baseline + ("read_only_mission_pilot", config.preserve_partial_reports)
             if config.read_only_mission_pilot else baseline)
 
@@ -201,6 +219,8 @@ def run_core_tool_loop(core, config, contract, value, *, emit):
             (coverage.request_id, coverage.session_id) ==
             (str(contract.request_id), str(contract.session_id)) else None
         )
+        prefetch = config.prefetch_declared_reports and required_report_ids is not None
+        reserve = config.reserve_final_synthesis and prefetch
         execution_deadline = time.monotonic() + config.timeout_seconds
         engine, governance = core.synthesis_engine, core.governance_service
         memory, repository = core.memory_service, core.memory_service.repository
@@ -317,6 +337,7 @@ def run_core_tool_loop(core, config, contract, value, *, emit):
             return ToolAuthorization(decision.value, fingerprint)
 
         consumed = set()
+        read_deadline = execution_deadline - (FINAL_SYNTHESIS_RESERVE_SECONDS if reserve else 0)
 
         def execute(call: ToolCall, authorization: ToolAuthorization):
             fingerprint = call_fingerprint(context, call)
@@ -331,12 +352,15 @@ def run_core_tool_loop(core, config, contract, value, *, emit):
             try:
                 text = config.reader.read(
                     call.resource_id, cancellation=config.cancellation,
-                    deadline_monotonic=execution_deadline,
+                    deadline_monotonic=read_deadline,
                 )
             except LocalReportReadError as exc:
+                if reserve and exc.code == "expired":
+                    emit("model_tool_loop_synthesis_read_window_expired", {"authority": "none"})
                 if (required_report_ids is not None
                         and call.resource_id in required_report_ids
-                        and exc.code in {"report_unavailable", "report_rejected"}):
+                        and (exc.code in {"report_unavailable", "report_rejected"}
+                             or (reserve and exc.code == "expired"))):
                     raise RequiredReportUnavailable from None
                 raise
             if (not eligible() or type(text) is not str or not text.strip()
@@ -364,6 +388,7 @@ def run_core_tool_loop(core, config, contract, value, *, emit):
             cancellation=config.cancellation, clock=config.clock,
             preserve_partial_reports=config.preserve_partial_reports,
             required_report_ids=required_report_ids,
+            prefetch_declared_reports=prefetch, reserve_final_synthesis=reserve,
         )
         if not eligible():
             return ToolLoopOutcome(status="refused", error_code="context_changed"), None

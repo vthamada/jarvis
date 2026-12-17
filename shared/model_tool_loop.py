@@ -29,6 +29,7 @@ _DIGEST = re.compile(r"[0-9a-f]{64}\Z", re.ASCII)
 _MODES = frozenset({"fixture", "injected_transport", "live"})
 _MAX_OUTPUT_CHARS = 8_000
 _MAX_OBSERVATION_CHARS = 8_192
+FINAL_SYNTHESIS_RESERVE_SECONDS = 60.0
 _READ_RESPONSE = (
     'To read: {"kind":"tool_call","call_id":"unique-ascii-id",'
     '"tool":"read_local_report","arguments":{"resource_id":"selected-ascii-id"}}. '
@@ -406,6 +407,8 @@ def run_tool_loop(
     clock: Callable[[], float] = time.monotonic,
     preserve_partial_reports: bool = False,
     required_report_ids: tuple[str, ...] | None = None,
+    prefetch_declared_reports: bool = False,
+    reserve_final_synthesis: bool = False,
 ) -> ToolLoopOutcome:
     """Coordinate proposals; explicit checked opt-in retains authorized partial evidence."""
     mode = (
@@ -448,6 +451,16 @@ def run_tool_loop(
                 or any(not _identifier(item) for item in required_report_ids)
                 or len(set(required_report_ids)) != len(required_report_ids)
             ))
+            or type(prefetch_declared_reports) is not bool
+            or type(reserve_final_synthesis) is not bool
+            or (prefetch_declared_reports and (
+                not required_report_ids
+                or not 1 <= len(set(required_report_ids) & set(context.resource_ids))
+                <= max_tool_calls
+            ))
+            or (reserve_final_synthesis and (
+                not prefetch_declared_reports or timeout_seconds <= FINAL_SYNTHESIS_RESERVE_SECONDS
+            ))
         ):
             raise _Stop("invalid_configuration")
         controls = _Controls(timeout_seconds, clock, cancellation, eligible)
@@ -469,17 +482,20 @@ def run_tool_loop(
             guard()
             return partial
 
-        guard()
-        event("started", evidence_mode=mode)
-        for step in range(1, max_tool_calls + 2):
-            remaining = guard()
+        def model_proposal(*, final_only: bool):
+            continuation = _continuation(
+                context, observations, step=step, max_tool_calls=max_tool_calls,
+            )
+            if final_only:
+                continuation.update(
+                    remaining_tool_calls=0, allowed_response_kinds=["final"],
+                    final_required=True, suggested_next_action="finalize", suggested_call_id=None,
+                )
             payload = {
                 "query": context.query,
                 "available_resource_ids": context.resource_ids,
                 "tool": {"name": "read_local_report", "read_only": True},
-                "continuation": _continuation(
-                    context, observations, step=step, max_tool_calls=max_tool_calls,
-                ),
+                "continuation": continuation,
                 "observations": [{
                     "call_id": item.call_id, "tool": item.tool,
                     "resource_id": item.resource_id, "text": item.text,
@@ -505,7 +521,8 @@ def run_tool_loop(
                 request_id=request_id, model=model,
                 messages=(InferenceMessage("user", content),),
                 instructions=_phase_instructions(
-                    can_finish=bool(observations), can_read=len(observations) < max_tool_calls,
+                    can_finish=bool(observations),
+                    can_read=not final_only and len(observations) < max_tool_calls,
                     with_history=bool(context.history),
                 ),
                 timeout_seconds=remaining, max_output_chars=_MAX_OUTPUT_CHARS,
@@ -524,7 +541,30 @@ def run_tool_loop(
             if result.status != "completed":
                 status = result.status if result.status in {"cancelled", "timed_out"} else "failed"
                 raise _Stop("inference_" + status, status)
-            value = _parse(result.text)
+            return _parse(result.text)
+
+        pending = [
+            item for item in required_report_ids or () if item in context.resource_ids
+        ] if prefetch_declared_reports else []
+        guard()
+        event("started", evidence_mode=mode)
+        for step in range(1, max_tool_calls + 2):
+            if pending and reserve_final_synthesis and guard() <= FINAL_SYNTHESIS_RESERVE_SECONDS:
+                event("synthesis_reserve_activated")
+                pending.clear()
+            if pending:
+                # Use the same policy, receipt and observation path in both arms.
+                value = {
+                    "kind": "tool_call", "call_id": f"host-read-{step}",
+                    "tool": "read_local_report", "arguments": {"resource_id": pending.pop(0)},
+                }
+                event("host_read_selected")
+            else:
+                if prefetch_declared_reports and not observations:
+                    raise _Stop("prefetch_no_evidence", "timed_out")
+                value = model_proposal(final_only=prefetch_declared_reports)
+                if prefetch_declared_reports and value["kind"] != "final":
+                    raise _Stop("proposal_not_final_in_prefetch_phase")
             guard()
             if value["kind"] == "final":
                 if required_report_ids and observations and not set(

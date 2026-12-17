@@ -1,8 +1,8 @@
 # HANDOFF
 
-Etapa 4 da remodelagem: cobertura revisada em recorte isolado, sem
-reserva e com contrato explícito por tarefa. Opções desligadas por
-padrão; ver [piloto de leitura](docs/operations/stage3-local-pilot.md).
+Etapa 4 da remodelagem: experimento local isolado para separar o prazo
+de leitura da antecipação comum. Opções desligadas por padrão; ver
+[piloto de leitura](docs/operations/stage3-local-pilot.md).
 
 ## Publicação solicitada — 2026-10-20
 
