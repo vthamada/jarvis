@@ -43,7 +43,12 @@ from orchestrator_service.artifact_physical_saga import (
     ArtifactPhysicalSagaCoordinator,
     ArtifactPhysicalSagaRunResult,
 )
-from orchestrator_service.model_tool_loop import ModelToolLoopConfig, run_core_tool_loop
+from orchestrator_service.model_tool_loop import (
+    ModelToolLoopConfig,
+    check_read_only_mission_scope,
+    read_only_mission_directive,
+    run_core_tool_loop,
+)
 from shared.action_confirmation import (
     action_intent_fingerprint,
     build_action_intent,
@@ -1566,6 +1571,10 @@ class OrchestratorService:
     ) -> OrchestratorResponse:
         """Execute the orchestrated flow for a normalized input contract."""
 
+        read_only_mission = check_read_only_mission_scope(
+            self.model_tool_loop, contract,
+            reviewed_knowledge=reviewed_knowledge, knowledge_review=knowledge_review,
+        )
         contract, reviewed_knowledge = self._prepare_reviewed_knowledge(
             contract, reviewed_knowledge, knowledge_review,
         )
@@ -1591,6 +1600,12 @@ class OrchestratorService:
         memory_recovery_result = continuity_result.memory_recovery_result
 
         directive = self.executive_engine.direct(contract)
+        if read_only_mission:
+            directive = read_only_mission_directive(directive, contract.content)
+            events.append(self.make_event("read_only_mission_pilot_selected", contract, {
+                "authority": "none", "evidence_mode": "fixture",
+                "external_effects_enabled": False,
+            }))
         identity_profile = self.identity_engine.get_profile()
         identity_style_preview = self.identity_engine.build_response_style(
             intent=directive.intent,

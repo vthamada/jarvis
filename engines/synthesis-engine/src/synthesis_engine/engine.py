@@ -542,11 +542,15 @@ class SynthesisEngine:
         if type(outcome) is not ToolLoopOutcome:
             return reject("invalid_outcome")
         if outcome.status not in {
-            "completed", "withheld", "refused", "failed", "cancelled", "timed_out",
+            "completed", "partial", "withheld", "refused", "failed", "cancelled", "timed_out",
         }:
             return reject("invalid_outcome")
-        if outcome.status != "completed":
+        if outcome.status not in {"completed", "partial"}:
             return reject(outcome.error_code, outcome.status)
+        if (outcome.status == "partial" and (
+                outcome.evidence_mode != "fixture"
+                or outcome.error_code != "required_report_not_authorized")):
+            return reject("invalid_outcome")
 
         def publication_refusal():
             try:
@@ -593,7 +597,10 @@ class SynthesisEngine:
                 return refused
             return replace(
                 native, response_text=native.response_text + "\n\n" + rendered,
-                model_tool_loop_status="completed",
+                model_tool_loop_status=outcome.status,
+                model_tool_loop_error_code=(
+                    outcome.error_code if outcome.status == "partial" else None
+                ),
                 model_tool_loop_evidence_mode=outcome.evidence_mode,
                 model_tool_loop_observation_count=len(observations),
                 model_tool_loop_analysis_characters=len(outcome.analysis),

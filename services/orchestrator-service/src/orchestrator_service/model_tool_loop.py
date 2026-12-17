@@ -11,7 +11,7 @@ import hashlib
 import json
 import math
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from threading import Event
 from typing import Callable
 
@@ -29,7 +29,7 @@ from shared.model_tool_loop import (
     call_fingerprint,
     run_tool_loop,
 )
-from shared.types import PermissionDecision
+from shared.types import ChannelType, InputType, PermissionDecision
 
 
 @dataclass(frozen=True)
@@ -46,6 +46,8 @@ class ModelToolLoopConfig:
     cancellation: Event | None = field(default=None, repr=False)
     clock: Callable[[], float] = field(default=time.monotonic, repr=False)
     include_canonical_history: bool = False
+    read_only_mission_pilot: bool = False
+    preserve_partial_reports: bool = False
 
     def __post_init__(self):
         for value in (self.model, self.expected_provider_id):
@@ -62,17 +64,59 @@ class ModelToolLoopConfig:
                 or type(self.max_tool_calls) is not int or not 1 <= self.max_tool_calls <= 3
                 or (self.cancellation is not None and not isinstance(self.cancellation, Event))
                 or type(self.include_canonical_history) is not bool
+                or type(self.read_only_mission_pilot) is not bool
+                or type(self.preserve_partial_reports) is not bool
+                or (self.preserve_partial_reports and not self.read_only_mission_pilot)
+                or (self.read_only_mission_pilot
+                    and (self.expected_evidence_mode != "fixture"
+                         or self.include_canonical_history))
                 or not callable(self.clock)):
             raise ValueError("invalid_tool_loop_configuration")
 
 
 def _config_binding(config):
-    return (
+    baseline = (
         id(config.port), config.model, id(config.reader),
         config.reader.configuration_fingerprint, tuple(config.reader.resource_ids),
         config.expected_provider_id, config.expected_evidence_mode,
         config.timeout_seconds, config.max_tool_calls, id(config.cancellation), id(config.clock),
         config.include_canonical_history,
+    )
+    return (baseline + ("read_only_mission_pilot", config.preserve_partial_reports)
+            if config.read_only_mission_pilot else baseline)
+
+
+def check_read_only_mission_scope(config, contract, *, reviewed_knowledge, knowledge_review):
+    """The pilot accepts only a new, explicitly scoped console guidance turn."""
+    if config is None or not config.read_only_mission_pilot:
+        return False
+    config.__post_init__()
+    if (contract.channel != ChannelType.CONSOLE or contract.input_type != InputType.TEXT
+            or contract.mission_id is not None or contract.adapter_action_request is not None
+            or contract.surface_kind != "console"
+            or contract.surface_session_id != str(contract.session_id)
+            or contract.surface_capability_scope or contract.attachments or contract.metadata
+            or contract.project_ref is not None or contract.objective_ref is not None
+            or contract.next_action_ref is not None or contract.work_item_refs
+            or contract.checkpoint_refs or contract.artifact_refs or contract.autonomy_policy_refs
+            or contract.action_confirmation_receipt_id is not None
+            or contract.action_confirmation_origin_request_id is not None
+            or contract.requested_autonomy_level != "assist_only"
+            or contract.max_autonomy_level != "assist_only"
+            or not contract.user_id or contract.user_id != contract.canonical_user_ref
+            or reviewed_knowledge is not None or knowledge_review is not None):
+        raise ValueError("read_only_mission_pilot_scope_refused")
+    return True
+
+
+def read_only_mission_directive(directive, query):
+    """Select the existing report-analysis strategy, never an operation route."""
+    if directive.intent == "sensitive_action":
+        return directive  # Preserve the current high-risk refusal.
+    return replace(
+        directive, intent="analysis", preferred_response_mode="analysis_only",
+        requires_clarification=False, ambiguity_reason=None, should_query_knowledge=False,
+        should_execute_operation=False, dominant_goal=query, mind_hints=[],
     )
 
 
@@ -250,13 +294,22 @@ def run_core_tool_loop(core, config, contract, value, *, emit):
             timeout_seconds=min(config.timeout_seconds, remaining),
             max_tool_calls=config.max_tool_calls,
             cancellation=config.cancellation, clock=config.clock,
+            preserve_partial_reports=config.preserve_partial_reports,
         )
         if not eligible():
             return ToolLoopOutcome(status="refused", error_code="context_changed"), None
-        if (outcome.status == "completed"
+        if (outcome.status in {"completed", "partial"}
                 and (_SENSITIVE_INPUT.search(outcome.analysis)
                      or any(_SENSITIVE_INPUT.search(c.quote) for c in outcome.citations))):
             return ToolLoopOutcome(status="refused", error_code="output_sensitive"), None
+        if config.read_only_mission_pilot and outcome.status == "completed":
+            # The selected reports are the required inputs of this pilot, not
+            # proof of a complete answer just because the model emitted a final.
+            if {item.resource_id for item in outcome.observations} != set(context.resource_ids):
+                return ToolLoopOutcome(status="refused", error_code="report_coverage_missing"), None
+            outcome = replace(outcome, analysis=(
+                "Rascunho, sem envio ou publicação. " + outcome.analysis
+            ))
         return outcome, validate_publication
     except Exception:
         return ToolLoopOutcome(status="failed", error_code="tool_loop_unavailable"), None

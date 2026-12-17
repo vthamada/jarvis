@@ -363,6 +363,20 @@ def _phase_instructions(*, can_finish: bool, can_read: bool, with_history: bool)
     )
 
 
+def _confirmed_partial(observations, mode):
+    """Render only observed text; do not re-infer or expose a rejected resource ID."""
+    citations = tuple(
+        ToolCitation(item.call_id, item.text.strip()[:512].rstrip()) for item in observations
+    )
+    return ToolLoopOutcome(
+        "partial", "required_report_not_authorized", mode, tuple(observations),
+        "Resultado parcial: uma fonte solicitada não foi autorizada. "
+        "A evidência abaixo é somente das leituras válidas. "
+        "Não é uma comparação completa; nenhum envio ou publicação foi realizado.",
+        citations,
+    )
+
+
 def run_tool_loop(
     port: ModelInferencePort,
     *,
@@ -378,8 +392,9 @@ def run_tool_loop(
     max_tool_calls: int = 3,
     cancellation: Event | None = None,
     clock: Callable[[], float] = time.monotonic,
+    preserve_partial_reports: bool = False,
 ) -> ToolLoopOutcome:
-    """Coordinate a bounded proposal loop; all failures discard partial prose/data."""
+    """Coordinate proposals; only the fixture opt-in can retain authorized partial evidence."""
     mode = (
         expected_evidence_mode
         if type(expected_evidence_mode) is str and expected_evidence_mode in _MODES
@@ -411,6 +426,8 @@ def run_tool_loop(
             or type(max_tool_calls) is not int
             or not 1 <= max_tool_calls <= 3
             or (cancellation is not None and not isinstance(cancellation, Event))
+            or type(preserve_partial_reports) is not bool
+            or (preserve_partial_reports and mode != "fixture")
         ):
             raise _Stop("invalid_configuration")
         controls = _Controls(timeout_seconds, clock, cancellation, eligible)
@@ -495,6 +512,12 @@ def run_tool_loop(
             if len(seen) >= max_tool_calls:
                 raise _Stop("tool_call_limit")
             if context.resource_ids and call.resource_id not in context.resource_ids:
+                if preserve_partial_reports and observations:
+                    guard()
+                    partial = _confirmed_partial(observations, mode)
+                    event("finished", status=partial.status, error_code=partial.error_code)
+                    guard()
+                    return partial
                 raise _Stop("resource_not_selected")
             fingerprint = call_fingerprint(context, call)
             seen.add(call.call_id)

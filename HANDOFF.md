@@ -1,5 +1,16 @@
 # HANDOFF
 
+## Piloto isolado de remodelagem somente leitura — 2026-11-29
+
+Experimento em worktree destacado no head da PR #3; não altera o checkout de
+trabalho nem a PR #4. Duas opções do host, desligadas por padrão, permitem
+comparar a rota nativa com entrega de rascunho por leitura e, separadamente,
+preservar uma evidência válida quando a segunda fonte não está autorizada.
+O Core, os recibos e o leitor são reais; modelo e qualquer efeito são fixtures.
+Resultado, reprodução, limites e rollback no
+[runbook do piloto](docs/operations/read-only-remodeling-pilot.md).
+Binding foi tratado e testado em outro worktree, sem misturar métricas.
+
 ## Publicação solicitada — 2026-10-20
 
 Operador autorizou commit e push de todas as54alterações pendentes para
