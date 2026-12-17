@@ -65,7 +65,7 @@ def test_loopback_catalog_is_a_single_unauthenticated_read(monkeypatch, capsys):
 
 
 @pytest.fixture
-def menu(tmp_path, monkeypatch):
+def menu(tmp_path, monkeypatch, synthetic_launch_directory):
     private = tmp_path / "private"
     private.mkdir()
 
@@ -82,7 +82,7 @@ def menu(tmp_path, monkeypatch):
     monkeypatch.setattr(LocalConversationProfile, "_provider", forbidden)
     monkeypatch.setattr(api, "create_owned_runtime", forbidden)
     monkeypatch.setattr(local_server, "create_server", forbidden)
-    monkeypatch.setattr(launch_jarvis, "_private", lambda _options: private)
+    synthetic_launch_directory(private)
     preflight = Mock(return_value=None)
     monkeypatch.setattr(launch_jarvis, "_check_qwen", preflight)
     answers, lookups = [], []

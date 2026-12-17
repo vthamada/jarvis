@@ -89,7 +89,7 @@ def test_personal_studio_with_optional_native_login(monkeypatch, capsys):
 
 @pytest.mark.parametrize("qwen, retained", [(False, True), (True, True), (False, False)])
 def test_studio_menu_run_rechecks_selected_model_and_only_requested_qwen(
-    monkeypatch, tmp_path, qwen, retained,
+    monkeypatch, tmp_path, qwen, retained, synthetic_launch_directory,
 ):
     answers = iter(["3", "?", "s", "1", "s" if qwen else "n", "n", "INICIAR"])
     calls = []
@@ -111,7 +111,7 @@ def test_studio_menu_run_rechecks_selected_model_and_only_requested_qwen(
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setattr("sys.stdout.isatty", lambda: True)
-    monkeypatch.setattr(launch, "_private", lambda _options: tmp_path)
+    synthetic_launch_directory(tmp_path)
     monkeypatch.setattr(launch, "_check_qwen", lambda: calls.append("qwen"))
     monkeypatch.setattr(picker, "loaded_models", catalog)
     monkeypatch.setattr(api, "main", capture)

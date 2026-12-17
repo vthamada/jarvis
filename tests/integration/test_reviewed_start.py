@@ -146,7 +146,8 @@ def test_launch_reaches_api_without_inference(
 
 
 
-def test_restarting_and_switching_the_team(monkeypatch, tmp_path, capsys):
+def test_restarting_and_switching_the_team(monkeypatch, tmp_path, capsys,
+                                           synthetic_launch_directory):
     """Reopen after changing B: never inherit another team's roster or sessions."""
     private = tmp_path / "private"
     synthetic_config(private, second=False)
@@ -161,7 +162,7 @@ def test_restarting_and_switching_the_team(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(native, "_PROFILE", private / "codex-native")
     monkeypatch.setattr(native.NativeSession, "start", forbidden)
     monkeypatch.setattr(NativeConversationProfile, "_provider", forbidden)
-    monkeypatch.setattr(launch_jarvis, "_private", lambda _options: private)
+    synthetic_launch_directory(private)
     monkeypatch.setattr(launch_jarvis, "_check_qwen", forbidden)
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)

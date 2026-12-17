@@ -71,6 +71,10 @@ def test_inventory_offline_identical_and_local_only(tmp_path):
     with build.zipfile.ZipFile(tmp_path / "one.zip") as z:
         names = z.namelist()
         assert "JARVIS-Alpha/app/apps/jarvis_web/live-index.html" in names
+        assert "JARVIS-Alpha/app/apps/jarvis_web/live-browser-missions.mjs" in names
+        assert not any(name.endswith(("/browser_delegation.py", "/browser_missions.py",
+                                      "/browser_mission.py", "/browser_broker.py"))
+                       for name in names)
         assert not any(name.endswith((".db", ".sqlite", ".wav", ".pyc", ".jsonl", ".env"))
                        or "codex_native_app_server_transport" in name for name in names)
 

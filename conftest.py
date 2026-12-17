@@ -30,6 +30,22 @@ for src_dir in SRC_DIRS:
     sys.path.insert(0, str(src_dir))
 
 
+@pytest.fixture
+def synthetic_launch_directory(monkeypatch):
+    """Bind both directory checks to the same synthetic launcher workspace."""
+    from apps.jarvis_console import launch_jarvis, linux_start
+
+    def bind(private):
+        def confirm(*, prepare):
+            assert prepare == private
+            return private
+
+        monkeypatch.setattr(launch_jarvis, "_private", lambda _options: private)
+        monkeypatch.setattr(linux_start, "private_directory", confirm)
+
+    return bind
+
+
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int):
     """Ignore environment-specific tmp cleanup failures from the gate basetemp."""

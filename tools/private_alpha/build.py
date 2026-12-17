@@ -28,6 +28,11 @@ ASSETS = [
     "apps/jarvis_openmausbot/LICENSE",
     "apps/jarvis_openmausbot/PROVENANCE.md",
 ]
+# The paired UI imports the panel, but the optional Docker lab is not distributed.
+BROWSER_LAB_ONLY = {
+    "apps/jarvis_api/browser_delegation.py",
+    "services/job-service/src/job_service/browser_missions.py",
+}
 PATTERNS = (
     "engines/*/src/**/*.py", "services/*/src/**/*.py", "shared/**/*.py",
     "evolution/evolution-lab/src/**/*.py", "apps/jarvis_api/*.py",
@@ -47,6 +52,7 @@ def sources(root):
             rel = path.relative_to(root)
             if (not any(p.startswith((".", "test_", "__pycache__")) or p == "tests"
                         for p in rel.parts)
+                    and rel.as_posix() not in BROWSER_LAB_ONLY
                     and path.name not in ("codex_native_app_server_transport.py",
                                           "codex_native_provider.py")):
                 names.add(rel.as_posix())
