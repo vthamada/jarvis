@@ -394,7 +394,7 @@ def run_tool_loop(
     clock: Callable[[], float] = time.monotonic,
     preserve_partial_reports: bool = False,
 ) -> ToolLoopOutcome:
-    """Coordinate proposals; only the fixture opt-in can retain authorized partial evidence."""
+    """Coordinate proposals; explicit checked opt-in retains authorized partial evidence."""
     mode = (
         expected_evidence_mode
         if type(expected_evidence_mode) is str and expected_evidence_mode in _MODES
@@ -427,7 +427,7 @@ def run_tool_loop(
             or not 1 <= max_tool_calls <= 3
             or (cancellation is not None and not isinstance(cancellation, Event))
             or type(preserve_partial_reports) is not bool
-            or (preserve_partial_reports and mode != "fixture")
+            or (preserve_partial_reports and mode not in {"fixture", "live"})
         ):
             raise _Stop("invalid_configuration")
         controls = _Controls(timeout_seconds, clock, cancellation, eligible)

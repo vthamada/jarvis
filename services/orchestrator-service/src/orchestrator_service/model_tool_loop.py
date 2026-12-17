@@ -48,6 +48,7 @@ class ModelToolLoopConfig:
     include_canonical_history: bool = False
     read_only_mission_pilot: bool = False
     preserve_partial_reports: bool = False
+    local_real_validation: bool = False
 
     def __post_init__(self):
         for value in (self.model, self.expected_provider_id):
@@ -66,12 +67,28 @@ class ModelToolLoopConfig:
                 or type(self.include_canonical_history) is not bool
                 or type(self.read_only_mission_pilot) is not bool
                 or type(self.preserve_partial_reports) is not bool
+                or type(self.local_real_validation) is not bool
                 or (self.preserve_partial_reports and not self.read_only_mission_pilot)
                 or (self.read_only_mission_pilot
-                    and (self.expected_evidence_mode != "fixture"
+                    and (self.expected_evidence_mode != (
+                             "live" if self.local_real_validation else "fixture"
+                         )
                          or self.include_canonical_history))
                 or not callable(self.clock)):
             raise ValueError("invalid_tool_loop_configuration")
+        if self.local_real_validation:
+            # Validation-only worktree, never accept a fixture labelled live.
+            from inference_service.chat_completions_provider import ChatCompletionsInferenceProvider
+            from inference_service.local_chat_transport import LocalChatHttpTransport
+
+            if (self.expected_evidence_mode != "live"
+                    or type(self.port) is not ChatCompletionsInferenceProvider
+                    or type(self.port._transport) is not LocalChatHttpTransport
+                    or self.port._transport._host != "127.0.0.1"
+                    or self.port._evidence_mode != "live"
+                    or self.port._model != self.model
+                    or self.include_canonical_history):
+                raise ValueError("invalid_local_real_validation")
 
 
 def _config_binding(config):
@@ -82,6 +99,8 @@ def _config_binding(config):
         config.timeout_seconds, config.max_tool_calls, id(config.cancellation), id(config.clock),
         config.include_canonical_history,
     )
+    if config.local_real_validation:
+        baseline += ("local_real_validation",)
     return (baseline + ("read_only_mission_pilot", config.preserve_partial_reports)
             if config.read_only_mission_pilot else baseline)
 

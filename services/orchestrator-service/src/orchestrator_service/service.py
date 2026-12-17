@@ -1603,7 +1603,7 @@ class OrchestratorService:
         if read_only_mission:
             directive = read_only_mission_directive(directive, contract.content)
             events.append(self.make_event("read_only_mission_pilot_selected", contract, {
-                "authority": "none", "evidence_mode": "fixture",
+                "authority": "none", "evidence_mode": self.model_tool_loop.expected_evidence_mode,
                 "external_effects_enabled": False,
             }))
         identity_profile = self.identity_engine.get_profile()
