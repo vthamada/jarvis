@@ -22,6 +22,7 @@ from synthesis_engine.generative_analysis import _SENSITIVE_INPUT
 from orchestrator_service.canonical_history import select_canonical_history
 from shared.model_inference import ModelInferencePort
 from shared.model_tool_loop import (
+    FINAL_SYNTHESIS_RESERVE_SECONDS,
     RequiredReportUnavailable,
     ToolAuthorization,
     ToolCall,
@@ -54,6 +55,7 @@ class ModelToolLoopConfig:
     # None preserves the stage-2 composition. An empty declaration means the
     # host did not establish mandatory reports; it is not a keyword-derived list.
     required_report_ids: tuple[str, ...] | None = field(default=None, repr=False)
+    reserve_final_synthesis: bool = False
 
     def __post_init__(self):
         for value in (self.model, self.expected_provider_id):
@@ -82,6 +84,13 @@ class ModelToolLoopConfig:
                         r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", item,
                     ) for item in self.required_report_ids)
                     or len(set(self.required_report_ids)) != len(self.required_report_ids)
+                ))
+                or type(self.reserve_final_synthesis) is not bool
+                or (self.reserve_final_synthesis and (
+                    not self.required_report_ids
+                    or not 1 <= len(set(self.required_report_ids) & set(self.reader.resource_ids))
+                    <= self.max_tool_calls
+                    or self.timeout_seconds <= FINAL_SYNTHESIS_RESERVE_SECONDS
                 ))
                 or (self.read_only_mission_pilot
                     and (self.expected_evidence_mode != (
@@ -117,6 +126,8 @@ def _config_binding(config):
         baseline += ("local_real_validation",)
     if config.required_report_ids is not None:
         baseline += ("required_report_ids", config.required_report_ids)
+    if config.reserve_final_synthesis:
+        baseline += ("reserve_final_synthesis",)
     return (baseline + ("read_only_mission_pilot", config.preserve_partial_reports)
             if config.read_only_mission_pilot else baseline)
 
@@ -291,6 +302,9 @@ def run_core_tool_loop(core, config, contract, value, *, emit):
             return ToolAuthorization(decision.value, fingerprint)
 
         consumed = set()
+        read_deadline = execution_deadline - (
+            FINAL_SYNTHESIS_RESERVE_SECONDS if config.reserve_final_synthesis else 0
+        )
 
         def execute(call: ToolCall, authorization: ToolAuthorization):
             fingerprint = call_fingerprint(context, call)
@@ -305,12 +319,13 @@ def run_core_tool_loop(core, config, contract, value, *, emit):
             try:
                 text = config.reader.read(
                     call.resource_id, cancellation=config.cancellation,
-                    deadline_monotonic=execution_deadline,
+                    deadline_monotonic=read_deadline,
                 )
             except LocalReportReadError as exc:
                 if (config.required_report_ids is not None
                         and call.resource_id in config.required_report_ids
-                        and exc.code in {"report_unavailable", "report_rejected"}):
+                        and (exc.code in {"report_unavailable", "report_rejected"}
+                             or (exc.code == "expired" and config.reserve_final_synthesis))):
                     raise RequiredReportUnavailable from None
                 raise
             if (not eligible() or type(text) is not str or not text.strip()
@@ -338,6 +353,7 @@ def run_core_tool_loop(core, config, contract, value, *, emit):
             cancellation=config.cancellation, clock=config.clock,
             preserve_partial_reports=config.preserve_partial_reports,
             required_report_ids=config.required_report_ids,
+            reserve_final_synthesis=config.reserve_final_synthesis,
         )
         if not eligible():
             return ToolLoopOutcome(status="refused", error_code="context_changed"), None
