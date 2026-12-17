@@ -226,7 +226,7 @@ def test_contextual_http_answer_uses_only_opted_in_history_and_fresh_tools_after
         expected_phases = (
             (["tool_call"], ["tool_call"]),
             (["tool_call", "final"], ["tool_call"]),
-            (["tool_call", "final"], ["tool_call", "final"]),
+            (["tool_call", "final"], ["final"]),
         )
         for index, request in enumerate(server.requests):
             allowed_kinds, schema_kinds = expected_phases[index % 3]

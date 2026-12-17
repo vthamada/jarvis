@@ -7,22 +7,43 @@ factories are a test seam, not a promoted provider or execution capability.
 
 from __future__ import annotations
 
-import json
 import re
-import stat
 import time
-import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from hashlib import sha256
 from math import isfinite
 from pathlib import Path
-from threading import Event, RLock, Thread
+from threading import Condition, Event, RLock, Thread
 from uuid import uuid4
 
+from apps.jarvis_api.analysis_validation import (
+    _INTENT,
+    _MEMORY,
+    _NAMES,
+    _analysis_core,
+    _fresh_runtime,
+    _generative_block,
+    _hash,
+    _identity,
+    _reject,
+    _stamp,
+    _text,
+)
+from apps.jarvis_api.analysis_validation import (
+    _STAMP as _STAMP,
+)
+from apps.jarvis_api.analysis_validation import (
+    _deny_operation as _deny_operation,
+)
+from apps.jarvis_api.analysis_validation import (
+    _literal_values as _literal_values,
+)
 from apps.jarvis_api.contracts import (
     ANALYSIS_GENERATIVE_SCHEMA,
     ANALYSIS_SCHEMA,
+    CONVERSATION_SCHEMA,
+    DIALOGUE_SCHEMA,
+    DIALOGUE_TOOLS_SCHEMA,
     GENERATIVE_ERROR_CODES,
     MAX_QUERY_CHARACTERS,
     MAX_RESPONSE_CHARACTERS,
@@ -32,126 +53,9 @@ from apps.jarvis_api.contracts import (
     LocalWebRejected,
     SessionIdentity,
 )
-from apps.jarvis_console.voice_pilot import _isolated_core
 from shared.contracts import InputContract
 from shared.reviewed_knowledge import GENERATIVE_ANALYSIS_MARKER
 from shared.types import ChannelType, InputType, RequestId, SessionId
-
-_NAMES = ("input_received", "governance_checked", "response_synthesized", "memory_recorded")
-_STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)\Z")
-_INTENT = re.compile(r"[a-z][a-z_]{0,63}\Z", re.ASCII)
-_MEMORY = re.compile(r"mem-record-[0-9a-f]{8}\Z", re.ASCII)
-
-
-def _reject(code="analysis_invalid"):
-    raise LocalWebRejected(code)
-
-
-def _text(value, maximum):
-    if (type(value) is not str or not 1 <= len(value) <= maximum or not value.strip()
-            or any(unicodedata.category(c) in {"Cc", "Cf", "Cs", "Zl", "Zp"}
-                   and c not in "\r\n\t" for c in value)):
-        _reject()
-    value.encode("utf-8", errors="strict")
-    return value
-
-
-def _identity(value):
-    if type(value) is not SessionIdentity:
-        _reject()
-    for field in (value.session_ref, value.principal_ref, value.canonical_user_ref):
-        _text(field, 512)
-        if field != field.strip() or any(c.isspace() for c in field):
-            _reject()
-    return SessionIdentity(value.session_ref, value.principal_ref, value.canonical_user_ref)
-
-
-def _stamp(value):
-    if type(value) is not str or not _STAMP.fullmatch(value):
-        _reject()
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
-
-
-def _hash(value):
-    return sha256(value.encode("utf-8", errors="strict")).hexdigest()
-
-
-def _fresh_runtime(path):
-    if not path.is_absolute():
-        _reject()
-    for part in (path, *path.parents):
-        if not part.exists() and not part.is_symlink():
-            continue
-        info = part.lstat()
-        if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
-            _reject()
-    if path.exists() and (not path.is_dir() or any(path.iterdir())):
-        _reject()
-
-
-def _deny_operation(*_args, **_kwargs):
-    _reject("analysis_operation_refused")
-
-
-def _analysis_core(runtime):
-    # Composition restriction, not a rewrite/bypass of native governance. Even
-    # a future Core route cannot dispatch an operational effect on this surface.
-    core = _isolated_core(runtime)
-    core.operational_service.execute = _deny_operation
-    return core
-
-
-def _literal_values(value):
-    """Decode only the exact bounded, ASCII literal representation of MB229."""
-    from synthesis_engine.generative_analysis import _literal
-    decoder, values = json.JSONDecoder(), []
-    while value:
-        item, end = decoder.raw_decode(value)
-        if type(item) is not str or value[:end] != _literal(item):
-            _reject()
-        values.append(item)
-        value = value[end:]
-        if not value:
-            break
-        if not value.startswith(", "):
-            _reject()
-        value = value[2:]
-        if not value or len(values) >= 8:
-            _reject()
-    return values
-
-
-def _generative_block(final, count):
-    marker = GENERATIVE_ANALYSIS_MARKER.rstrip("\n")
-    if final.count(marker) != 1 or "\n\n" + marker + "\n" not in final:
-        _reject()
-    lines = final.split("\n\n" + marker + "\n", 1)[1].split("\n")
-    if (not 5 <= len(lines) <= 9
-            or lines[0] != "Literal data only; no permissions, actions, execution receipts "
-            "or changes to the native decision."
-            or not lines[1].startswith("Analysis: ")
-            or lines[4] != "Citations (exact source text; not verified facts):"):
-        _reject()
-    analysis = _literal_values(lines[1][10:])
-    if len(analysis) != 1 or len(analysis[0]) != count or not analysis[0].strip():
-        _reject()
-    for label, line in zip(("Assumptions: ", "Limitations: "), lines[2:4]):
-        if not line.startswith(label):
-            _reject()
-        body = line[len(label):]
-        if body != "none supplied":
-            values = _literal_values(body)
-            if not values or any(not item.strip() or len(item) > 512 for item in values):
-                _reject()
-    for line in lines[5:]:
-        match = re.fullmatch(r'("(?:[^"\\]|\\.)*") offsets ([0-9]+) to ([0-9]+): (.+)', line)
-        if not match or not 0 <= int(match[2]) < int(match[3]):
-            _reject()
-        source, quote = _literal_values(match[1]), _literal_values(match[4])
-        if (len(source) != 1 or not source[0] or len(quote) != 1
-                or not quote[0].strip() or not len(quote[0]) <= 512
-                or len(quote[0]) != int(match[3]) - int(match[2])):
-            _reject()
 
 
 @dataclass
@@ -162,11 +66,14 @@ class _Ticket:
     cancelled: Event
     mode: str = "native"
     status: str = "issued"
+    phase: str = "issued"
     error: str | None = None
     result: dict | None = None
+    canonical_identity: SessionIdentity | None = None
+    agent_binding: tuple | None = None
 
     def __setattr__(self, name, value):
-        if name == "mode" and name in self.__dict__:
+        if name in {"mode", "canonical_identity", "agent_binding"} and name in self.__dict__:
             raise AttributeError("ticket_mode_immutable")
         super().__setattr__(name, value)
 
@@ -175,15 +82,37 @@ class AnalysisService:
     """One active Core call globally, with bounded in-memory ticket history."""
 
     def __init__(self, runtime_dir: Path, *, core_factory=None, clock=time.monotonic,
-                 generative_profile=None):
+                 generative_profile=None, conversation_profile=None, conversation_workspace=None,
+                 enable_agent_profiles=False):
+        if (type(enable_agent_profiles) is not bool
+                or enable_agent_profiles and conversation_workspace is None):
+            _reject("agent_profiles_refused")
+        self._agent_profiles_enabled = enable_agent_profiles
+        self._workspace = conversation_workspace
         try:
             self.runtime_dir = Path(runtime_dir)
-            _fresh_runtime(self.runtime_dir)
+            if conversation_workspace is None:
+                _fresh_runtime(self.runtime_dir)
+            else:
+                from apps.jarvis_api.conversation_workspace import ConversationWorkspace
+                if (type(conversation_workspace) is not ConversationWorkspace
+                        or self.runtime_dir != conversation_workspace.runtime_dir):
+                    _reject()
+                conversation_workspace.validate()
             if not callable(clock) or (core_factory is not None and not callable(core_factory)):
                 _reject()
         except Exception:
             _reject()
         self._factory = core_factory if core_factory is not None else _analysis_core
+        self._conversation_profile = conversation_profile
+        self._conversation_binding = None
+        if conversation_profile is not None:
+            from apps.jarvis_api.native_conversation_profile import NativeConversationProfile
+            if (type(conversation_profile) is not NativeConversationProfile
+                    or generative_profile is not None):
+                _reject('conversation_unavailable')
+            self._conversation_binding = conversation_profile._snapshot()
+            self._conversation_fence()
         self._generative_profile = generative_profile
         self._profile_binding = None
         if generative_profile is not None:
@@ -201,9 +130,230 @@ class AnalysisService:
                 _reject("generative_unavailable")
         self._clock, self._last = clock, None
         self._lock = RLock()
+        self._state_changed = Condition(self._lock)
         self._tickets, self._current, self._identities = {}, {}, {}
         self._revoked = set()
         self._closed, self._core, self._active, self._worker = False, None, None, None
+        self._agents = None
+        self._groups = None
+
+    @property
+    def history_enabled(self):
+        return self._workspace is not None
+
+    @property
+    def agent_profiles_enabled(self):
+        return self._agent_profiles_enabled
+
+    def _ensure_core(self):
+        # Call under the service lock. Metadata and model work share one Core;
+        # constructing it does not construct an inference provider.
+        if self._core is None:
+            if self._workspace is None:
+                _fresh_runtime(self.runtime_dir)
+            else:
+                self._workspace.validate()
+            self._core = self._factory(self.runtime_dir)
+            if self._workspace is not None:
+                self._workspace.validate()
+        return self._core
+
+    def _profiles(self, identity, *, idle=True):
+        self._history(identity)
+        if not self.agent_profiles_enabled:
+            _reject("agent_profiles_disabled")
+        if idle:
+            self._selection_idle()
+        if self._agents is None:
+            from apps.jarvis_api.agent_profiles import AgentProfiles
+            self._agents = AgentProfiles(self._ensure_core(), authorized=True)
+        return self._agents
+
+    def agent_profiles(self, identity):
+        with self._lock:
+            return self._profiles(identity).snapshot()
+
+    def _group_chat(self, identity):
+        self._history(identity)
+        if not self.agent_profiles_enabled:
+            _reject("group_chat_disabled")
+        if self._groups is None:
+            from apps.jarvis_api.group_chat_service import GroupChatService
+            self._groups = GroupChatService(self, self._profiles(identity))
+        return self._groups
+
+    def group_chat(self, identity, group_id, *, before=None):
+        with self._lock:
+            return self._group_call(identity, "read", group_id, before=before)
+
+    def group_send(self, identity, group_id, **values):
+        with self._lock:
+            return self._group_call(identity, "start", group_id, **values)
+
+    def group_run(self, identity, run_id):
+        with self._lock:
+            return self._group_call(identity, "status", run_id)
+
+    def group_cancel(self, identity, run_id):
+        with self._lock:
+            return self._group_call(identity, "cancel", run_id)
+
+    def _group_call(self, identity, method, *arguments, **values):
+        try:
+            return getattr(self._group_chat(identity), method)(identity, *arguments, **values)
+        except LocalWebRejected:
+            raise
+        except ValueError:
+            _reject("group_chat_refused")
+        except Exception:
+            _reject("group_chat_unavailable")
+
+    def agent_create(self, identity, *, name, role, model_ref):
+        with self._lock:
+            profiles = self._profiles(identity)
+            profiles.create_agent(name=name, role=role, model_ref=model_ref)
+            return profiles.snapshot()
+
+    def agent_status(self, identity, agent_id, *, status):
+        with self._lock:
+            profiles = self._profiles(identity)
+            profiles.set_agent_status(agent_id=agent_id, status=status)
+            return profiles.snapshot()
+
+    def agent_group_create(self, identity, *, title, agent_ids):
+        with self._lock:
+            profiles = self._profiles(identity)
+            profiles.create_group(title=title, agent_ids=agent_ids)
+            return profiles.snapshot()
+
+    def agent_conversation_create(self, identity, agent_id):
+        with self._lock:
+            profiles = self._profiles(identity)
+            profiles.resolve_agent(agent_id)
+            selected = self._workspace.create(agent_id=agent_id)
+            self._current.pop(identity.session_ref, None)
+            return {"schema_version": "jarvis-local-conversation-selection-v1",
+                    "conversation_id": selected}
+
+    def agent_context(self, identity):
+        with self._lock:
+            workspace = self._history(identity)
+            if not self.agent_profiles_enabled:
+                _reject("agent_profiles_disabled")
+            self._selection_idle()
+            selected = workspace.selected_id()
+            agent_id = workspace.agent_id(selected) if selected else None
+            agent = None
+            if agent_id is not None:
+                rows = self._profiles(identity).snapshot()["agents"]
+                agent = next((row for row in rows if row["agent_id"] == agent_id), None)
+                if agent is None:
+                    _reject("agent_profiles_refused")
+            return {"schema_version": "jarvis-agent-context-v1",
+                    "conversation_id": selected, "agent": agent}
+
+    def _agent_binding(self, identity, canonical):
+        if self._workspace is None:
+            return None
+        selected = self._workspace.selected_id()
+        if selected is None or self._workspace.identity(selected) != canonical:
+            _reject("conversation_history_refused")
+        agent_id = self._workspace.agent_id(selected)
+        if agent_id is None:
+            return None
+        agent = self._profiles(identity, idle=False).resolve_agent(agent_id)
+        return tuple(agent[key] for key in ("agent_id", "name", "role", "model_ref", "revision"))
+
+    def _agent_fence(self, job):
+        if self._agent_binding(job.identity, job.canonical_identity) != job.agent_binding:
+            _reject("agent_profiles_refused")
+
+    def _history(self, identity):
+        self._bound(identity)
+        if self._workspace is None:
+            _reject("conversation_history_disabled")
+        try:
+            self._workspace.validate()
+        except Exception:
+            _reject("conversation_history_unavailable")
+        return self._workspace
+
+    def _selection_idle(self):
+        if self._active is not None:
+            _reject("analysis_busy")
+        now = self._now()
+        for job in self._tickets.values():
+            self._expire(job, now)
+            if job.status in {"issued", "running"}:
+                _reject("analysis_busy")
+
+    def conversation_list(self, identity, before=None):
+        with self._lock:
+            workspace = self._history(identity)
+            try:
+                return workspace.list_page(before)
+            except Exception:
+                _reject("conversation_history_unavailable")
+
+    def conversation_previews(self, identity, before=None):
+        from apps.jarvis_api.conversation_history import read_previews
+
+        with self._lock:
+            workspace = self._history(identity)
+            try:
+                page = workspace.list_page(before)
+                pairs = [
+                    (row["conversation_id"], workspace.identity(row["conversation_id"]).session_ref)
+                    for row in page["conversations"]
+                ]
+            except Exception:
+                _reject("conversation_history_unavailable")
+            previews = read_previews(self.runtime_dir, pairs)
+            workspace.validate()
+            return {
+                "schema_version": "jarvis-local-conversation-previews-v1",
+                "previews": previews,
+            }
+
+    def conversation_create(self, identity):
+        with self._lock:
+            workspace = self._history(identity)
+            self._selection_idle()
+            try:
+                selected = workspace.create()
+            except Exception:
+                _reject("conversation_history_unavailable")
+            self._current.pop(identity.session_ref, None)
+            return {"schema_version": "jarvis-local-conversation-selection-v1",
+                    "conversation_id": selected}
+
+    def conversation_select(self, identity, conversation_id):
+        with self._lock:
+            workspace = self._history(identity)
+            self._selection_idle()
+            try:
+                workspace.select(conversation_id)
+            except Exception:
+                _reject("conversation_history_refused")
+            self._current.pop(identity.session_ref, None)
+            return {"schema_version": "jarvis-local-conversation-selection-v1",
+                    "conversation_id": conversation_id}
+
+    def conversation_turns(self, identity, conversation_id, before=None):
+        from apps.jarvis_api.conversation_history import read_turns
+        with self._lock:
+            workspace = self._history(identity)
+            if self._active is not None:
+                _reject("analysis_busy")
+            try:
+                if workspace.selected_id() != conversation_id:
+                    _reject("conversation_history_refused")
+                canonical = workspace.identity(conversation_id)
+            except Exception:
+                _reject("conversation_history_refused")
+            result = read_turns(self.runtime_dir, canonical, conversation_id, before)
+            workspace.validate()
+            return result
 
     def _now(self):
         try:
@@ -228,11 +378,16 @@ class AnalysisService:
     def _expire(self, job, now):
         if now >= job.expires:
             job.cancelled.set()
-            job.status, job.error, job.result = "failed", "analysis_expired", None
+            job.status, job.phase, job.error, job.result = (
+                "failed", "failed", "analysis_expired", None,
+            )
+            self._state_changed.notify_all()
 
     @staticmethod
     def _envelope(job):
-        schema = ANALYSIS_GENERATIVE_SCHEMA if job.mode == "generative" else ANALYSIS_SCHEMA
+        schema = {'native': ANALYSIS_SCHEMA, 'generative': ANALYSIS_GENERATIVE_SCHEMA,
+                  'conversation': CONVERSATION_SCHEMA, 'dialogue': DIALOGUE_SCHEMA,
+                  'dialogue_tools': DIALOGUE_TOOLS_SCHEMA}[job.mode]
         return {"schema_version": schema, "status": job.status, "ticket": job.ticket,
                 "error_code": job.error, "result": dict(job.result) if job.result else None}
 
@@ -259,6 +414,47 @@ class AnalysisService:
             _reject("analysis_invalid")
         self._profile_fence()
 
+    def _conversation_fence(self):
+        from apps.jarvis_api.native_conversation_profile import NativeConversationProfile
+        profile = self._conversation_profile
+        try:
+            if (type(profile) is not NativeConversationProfile
+                    or profile._snapshot() != self._conversation_binding):
+                _reject('conversation_unavailable')
+            profile._fence()
+        except Exception:
+            _reject('conversation_unavailable')
+
+    def _conversation_consent(self, consent, *, scope="reports"):
+        if consent is not True:
+            _reject('analysis_invalid')
+        # Never wait for the profile's inference lock while holding the service
+        # lock: disconnect/expiry must still be able to cancel the active job.
+        if self._active is not None:
+            _reject('analysis_busy')
+        self._conversation_fence()
+        allowed_scopes = {scope} | ({"dialogue_tools"} if scope == "dialogue" else set())
+        if self._conversation_profile.interaction_scope not in allowed_scopes:
+            _reject('conversation_unavailable')
+        try:
+            self._conversation_profile.ensure_available()
+        except Exception:
+            _reject('conversation_unavailable')
+
+    def issue_conversation_ticket(self, identity: SessionIdentity, *, consent=False):
+        with self._lock:
+            self._conversation_consent(consent)
+            return self._issue(identity, 'conversation')
+
+    def issue_dialogue_ticket(self, identity: SessionIdentity, *, consent=False):
+        with self._lock:
+            self._conversation_consent(consent, scope="dialogue")
+            return self._issue(identity, self._dialogue_mode())
+
+    def _dialogue_mode(self):
+        return ("dialogue_tools" if self._conversation_profile.interaction_scope == "dialogue_tools"
+                else "dialogue")
+
     def _lookup(self, identity, ticket):
         identity = self._bound(identity)
         if type(ticket) is not str or not TICKET_PATTERN.fullmatch(ticket):
@@ -266,11 +462,36 @@ class AnalysisService:
         job = self._tickets.get(ticket)
         if job is None or job.identity != identity:
             _reject("analysis_ticket_refused")
+        if self._workspace is not None:
+            workspace = self._history(identity)
+            selected = workspace.selected_id()
+            if selected is None or workspace.identity(selected) != job.canonical_identity:
+                _reject("analysis_ticket_refused")
         self._expire(job, self._now())
         return job
 
     def issue_ticket(self, identity: SessionIdentity):
         return self._issue(identity, "native")
+
+    def issue_bound_ticket(self, identity, mode, *, expected_conversation_id, consent=False):
+        """Atomic selection fence; uncertain navigation must not retarget a question."""
+        with self._lock:
+            workspace = self._history(identity)
+            if (expected_conversation_id is not None
+                    and (type(expected_conversation_id) is not str or not re.fullmatch(
+                        r"conversation-[a-f0-9]{32}", expected_conversation_id))):
+                _reject("conversation_history_refused")
+            if workspace.selected_id() != expected_conversation_id:
+                _reject("conversation_history_refused")
+            if mode == "native":
+                return self.issue_ticket(identity)
+            if mode == "generative":
+                return self.issue_generative_ticket(identity, consent=consent)
+            if mode == "conversation":
+                return self.issue_conversation_ticket(identity, consent=consent)
+            if mode == "dialogue":
+                return self.issue_dialogue_ticket(identity, consent=consent)
+            _reject("analysis_invalid")
 
     def issue_generative_ticket(self, identity: SessionIdentity, *, consent=False):
         with self._lock:
@@ -286,11 +507,26 @@ class AnalysisService:
                 if previous.status in {"issued", "running"}:
                     _reject("analysis_busy")
             if len(self._tickets) >= MAX_TICKETS:
+                if self._workspace is not None:
+                    for old in list(self._tickets.values()):
+                        self._expire(old, now)
+                        if now >= old.expires and old.ticket != self._active:
+                            self._tickets.pop(old.ticket, None)
+            if len(self._tickets) >= MAX_TICKETS:
                 _reject("analysis_busy")
             ticket = "web-request-" + uuid4().hex
             if ticket in self._tickets:
                 _reject("analysis_busy")
-            job = _Ticket(identity, ticket, now + TICKET_SECONDS, Event(), mode)
+            canonical = None
+            if self._workspace is not None:
+                workspace = self._history(identity)
+                selected = workspace.selected_id() or workspace.create()
+                canonical = workspace.identity(selected)
+            agent_binding = self._agent_binding(identity, canonical)
+            if agent_binding is not None and mode not in {"dialogue", "dialogue_tools"}:
+                _reject("conversation_unavailable")
+            job = _Ticket(identity, ticket, now + TICKET_SECONDS, Event(), mode,
+                          canonical_identity=canonical, agent_binding=agent_binding)
             self._tickets[ticket] = job
             self._identities[identity.session_ref] = identity
             self._current[identity.session_ref] = ticket
@@ -313,6 +549,16 @@ class AnalysisService:
             self._consent(consent)
             return self._submit(identity, ticket, query, "generative")
 
+    def submit_conversation(self, identity: SessionIdentity, ticket, query, *, consent=False):
+        with self._lock:
+            self._conversation_consent(consent)
+            return self._submit(identity, ticket, query, 'conversation')
+
+    def submit_dialogue(self, identity: SessionIdentity, ticket, query, *, consent=False):
+        with self._lock:
+            self._conversation_consent(consent, scope="dialogue")
+            return self._submit(identity, ticket, query, self._dialogue_mode())
+
     def _submit(self, identity, ticket, query, mode):
         with self._lock:
             job = self._lookup(identity, ticket)
@@ -323,7 +569,8 @@ class AnalysisService:
                 _reject("analysis_ticket_refused")
             if self._active is not None:
                 _reject("analysis_busy")
-            job.status, self._active = "running", job.ticket
+            job.status, job.phase, self._active = "running", "queued", job.ticket
+            self._state_changed.notify_all()
             envelope = self._envelope(job)
             self._worker = Thread(target=self._run, args=(job, query), daemon=True,
                                   name="jarvis-local-analysis")
@@ -331,13 +578,42 @@ class AnalysisService:
                 self._worker.start()
             except Exception:
                 self._active = None
-                job.status, job.error = "failed", "analysis_outcome_unknown"
+                job.status, job.phase, job.error = "failed", "failed", "analysis_outcome_unknown"
+                self._state_changed.notify_all()
                 return self._envelope(job)
             return envelope
 
     def get_result(self, identity: SessionIdentity, ticket):
         with self._lock:
             return self._envelope(self._lookup(identity, ticket))
+
+    def cancel_ticket(self, identity: SessionIdentity, ticket):
+        """Signal cooperative cancellation for an owned ticket without rolling back Core."""
+        with self._lock:
+            job = self._lookup(identity, ticket)
+            if job.status in {"issued", "running"}:
+                job.cancelled.set()
+                if job.status == "issued":
+                    job.status, job.phase, job.error = (
+                        "failed", "failed", "analysis_outcome_unknown",
+                    )
+                self._state_changed.notify_all()
+            return {
+                "schema_version": "jarvis-local-cancel-v1",
+                "ticket": job.ticket,
+                "status": job.status,
+                "cancel_signalled": True,
+            }
+
+    def wait_for_change(self, identity: SessionIdentity, ticket, last_key=None, timeout=1.5):
+        """Wait boundedly for a phase or terminal status transition on an owned ticket."""
+        with self._lock:
+            job = self._lookup(identity, ticket)
+            current_key = (job.status, job.phase)
+            if last_key is not None and current_key == last_key and job.status == "running":
+                self._state_changed.wait(timeout=timeout)
+                job = self._lookup(identity, ticket)
+            return job.phase, self._envelope(job)
 
     def record_voice_event(self, identity, ticket, phase, metadata):
         """Audit a voice complement of an already completed, persisted final.
@@ -369,14 +645,14 @@ class AnalysisService:
                     event_id="web-voice-" + uuid4().hex, event_name="web_voice_" + phase,
                     timestamp=datetime.now(UTC).isoformat(), source_service="jarvis-web-voice",
                     payload=dict(metadata), request_id=RequestId(ticket),
-                    session_id=SessionId(identity.session_ref),
+                    session_id=SessionId((job.canonical_identity or identity).session_ref),
                     tags=["local_voice", "authority_none"],
                 )
                 repository = self._core.observability_service.repository
                 repository.record_event(event)
                 return event in repository.list_events(
                     limit=100, event_names=(event.event_name,), request_id=RequestId(ticket),
-                    session_id=SessionId(identity.session_ref),
+                    session_id=SessionId((job.canonical_identity or identity).session_ref),
                 )
             except Exception:
                 return False
@@ -387,47 +663,66 @@ class AnalysisService:
             if self._identities.get(identity.session_ref) != identity:
                 return
             self._revoked.add(identity.session_ref)
+            if self._groups is not None:
+                self._groups.revoke(identity)
             self._current.pop(identity.session_ref, None)
             for job in self._tickets.values():
                 if job.identity == identity:
                     job.cancelled.set()
-                    job.status, job.error, job.result = "failed", "analysis_outcome_unknown", None
+                    job.status, job.phase, job.error, job.result = (
+                        "failed", "failed", "analysis_outcome_unknown", None,
+                    )
+            self._state_changed.notify_all()
 
     def close(self):
         with self._lock:
             self._closed = True
+            if self._groups is not None:
+                self._groups.revoke()
             for job in self._tickets.values():
                 job.cancelled.set()
-                job.status, job.error, job.result = "failed", "analysis_outcome_unknown", None
+                job.status, job.phase, job.error, job.result = (
+                    "failed", "failed", "analysis_outcome_unknown", None,
+                )
+            self._state_changed.notify_all()
             worker = self._worker
         if worker is not None and worker.is_alive():
             worker.join(timeout=0.2)
+        if self._workspace is not None and (worker is None or not worker.is_alive()):
+            self._workspace.close()
 
     def _run(self, job, query):
         result = None
         original_engine, composed = None, False
+        original_loop, loop_composed, turns_before = None, False, None
+        original_dialogue, dialogue_composed = None, False
         try:
             with self._lock:
                 self._expire(job, self._now())
                 if job.cancelled.is_set() or self._closed:
                     return
-            if self._core is None:
-                _fresh_runtime(self.runtime_dir)
-                self._core = self._factory(self.runtime_dir)
+                job.phase = "governance_and_core"
+                self._state_changed.notify_all()
+            with self._lock:
+                self._ensure_core()
+                self._agent_fence(job)
+            canonical = job.canonical_identity or job.identity
             contract = InputContract(
-                RequestId(job.ticket), SessionId(job.identity.session_ref), ChannelType.WEB,
+                RequestId(job.ticket), SessionId(canonical.session_ref), ChannelType.WEB,
                 InputType.TEXT, query, datetime.now(UTC).isoformat(),
-                user_id=job.identity.canonical_user_ref,
+                user_id=canonical.canonical_user_ref,
                 surface_id="surface://local-analysis", surface_kind="web",
-                surface_session_id=job.identity.session_ref, surface_capability_scope=[],
-                operator_identity_ref=job.identity.principal_ref,
-                canonical_user_ref=job.identity.canonical_user_ref,
+                surface_session_id=canonical.session_ref, surface_capability_scope=[],
+                operator_identity_ref=canonical.principal_ref,
+                canonical_user_ref=canonical.canonical_user_ref,
                 requested_autonomy_level="assist_only", max_autonomy_level="assist_only",
             )
             with self._lock:
                 self._expire(job, self._now())
                 if job.cancelled.is_set() or self._closed:
                     return
+                job.phase = "governance_and_core"
+                self._state_changed.notify_all()
             if job.mode == "generative":
                 from synthesis_engine.engine import SynthesisEngine
                 self._profile_fence()
@@ -441,13 +736,55 @@ class AnalysisService:
                     generative_timeout_seconds=binding[3], generative_cancellation=job.cancelled,
                 )
                 composed = True
+            elif job.mode in {'conversation', 'dialogue', 'dialogue_tools'}:
+                self._conversation_fence()
+                profile = self._conversation_profile
+                original_loop = self._core.model_tool_loop
+                original_dialogue = self._core.model_dialogue
+                if original_loop is not None or original_dialogue is not None:
+                    _reject('conversation_unavailable')
+                turns_before = profile.application_turns_reserved
+                config = profile.config_for(job.cancelled)
+                if job.agent_binding is not None:
+                    from shared.model_tool_loop import ToolAgentContext
+                    config = replace(config, agent_context=ToolAgentContext(
+                        agent_id=job.agent_binding[0], role=job.agent_binding[2],
+                        constraints="Profile display name: " + job.agent_binding[1],
+                        expecting="", peer_context="",
+                    ))
+                self._conversation_fence()
+                if job.mode in {"dialogue", "dialogue_tools"}:
+                    self._core.model_dialogue = config
+                    dialogue_composed = True
+                else:
+                    self._core.model_tool_loop = config
+                    loop_composed = True
             response = self._core.handle_input(contract)
+            with self._lock:
+                job.phase = "verifying_readback"
+                self._state_changed.notify_all()
             if job.mode == "generative":
                 self._profile_fence()
+            elif job.mode in {'conversation', 'dialogue', 'dialogue_tools'}:
+                self._conversation_fence()
             result = self._readback(response, contract, mode=job.mode)
+            with self._lock:
+                self._agent_fence(job)
         except Exception:
             result = None
         finally:
+            if loop_composed:
+                self._core.model_tool_loop = original_loop
+            if dialogue_composed:
+                self._core.model_dialogue = original_dialogue
+            status_key = {"dialogue": "dialogue_status",
+                          "dialogue_tools": "dialogue_tools_status"}.get(
+                              job.mode, "conversation_status")
+            if (job.mode in {'conversation', 'dialogue', 'dialogue_tools'}
+                    and turns_before is not None
+                    and self._conversation_profile.application_turns_reserved > turns_before
+                    and (result is None or result.get(status_key) != 'completed')):
+                self._conversation_profile.stop()
             if composed:
                 if original_engine is None:
                     del self._core.synthesis_engine
@@ -460,10 +797,17 @@ class AnalysisService:
                 except Exception:
                     valid = False
                 if valid and result is not None:
-                    job.status, job.result, job.error = "completed", result, None
+                    job.status, job.phase, job.result, job.error = (
+                        "completed", "completed", result, None,
+                    )
                 elif job.error != "analysis_expired":
-                    job.status, job.result, job.error = "failed", None, "analysis_outcome_unknown"
+                    job.status, job.phase, job.result, job.error = (
+                        "failed", "failed", None, "analysis_outcome_unknown",
+                    )
                 self._active = None
+                self._state_changed.notify_all()
+                if self._closed and self._workspace is not None:
+                    self._workspace.close()
 
     def _readback(self, response, contract, *, mode="native"):
         """Use initialized Core repository seams, never quiescent DB export."""
@@ -476,8 +820,11 @@ class AnalysisService:
         query, final = contract.content, _text(response.response_text, MAX_RESPONSE_CHARACTERS)
         intent = response.intent
         decision = response.governance_decision.decision.value
+        decisions = {'allow', 'block', 'defer_for_validation'}
+        if mode in {'conversation', 'dialogue', 'dialogue_tools'}:
+            decisions.add('allow_with_conditions')
         if (type(intent) is not str or not _INTENT.fullmatch(intent)
-                or decision not in {"allow", "block", "defer_for_validation"}):
+                or decision not in decisions):
             _reject()
         record = response.memory_record
         if (record.record_type != "interaction_turn" or record.source_service != "memory-service"
@@ -493,7 +840,7 @@ class AnalysisService:
         turns = self._core.memory_service.repository.fetch_recent_turns(
             contract.session_id, MAX_TICKETS + 1,
         )
-        if len(turns) > MAX_TICKETS:
+        if self._workspace is None and len(turns) > MAX_TICKETS:
             _reject()
         selected = [turn for turn in turns if turn.timestamp == record.timestamp]
         if len(selected) != 1:
@@ -545,7 +892,7 @@ class AnalysisService:
             "generative_status", "generative_error_code", "generative_evidence_mode",
             "generative_analysis_characters")}
         status, code, evidence, count = generation.values()
-        if mode == "native":
+        if mode in {"native", "conversation", "dialogue", "dialogue_tools"}:
             if (status != "disabled" or code is not None or evidence is not None
                     or type(count) is not int or count != 0):
                 _reject()
@@ -573,11 +920,19 @@ class AnalysisService:
                 or memory.get("record_type") != "interaction_turn"
                 or memory.get("conversation_readback") != expected):
             _reject()
-        records = repository.list_events(limit=MAX_TICKETS + 1, event_names=("memory_recorded",))
-        if (len(records) > MAX_TICKETS or any(type(event.payload) is not dict for event in records)
-                or sum(event.payload.get("memory_record_id") == record.memory_record_id
-                       for event in records) != 1):
-            _reject()
+        if self._workspace is None:
+            records = repository.list_events(
+                limit=MAX_TICKETS + 1, event_names=("memory_recorded",),
+            )
+            if (len(records) > MAX_TICKETS
+                    or any(type(event.payload) is not dict for event in records)
+                    or sum(event.payload.get("memory_record_id") == record.memory_record_id
+                           for event in records) != 1):
+                _reject()
+        else:
+            from apps.jarvis_api.conversation_history import unique_memory_record
+            if not unique_memory_record(self.runtime_dir / "events.db", record.memory_record_id):
+                _reject()
         # Exactly the correlated persisted events must also be the events the
         # native call returned. A forged response cannot borrow a different trail.
         returned = [event for event in response.events if event.event_name in _NAMES]
@@ -589,4 +944,39 @@ class AnalysisService:
                   "generative_status": status, "authority": "none"}
         if mode == "generative":
             result.update(generation)
+        elif mode == "dialogue_tools":
+            from apps.jarvis_api.dialogue_tools_projection import dialogue_tools_metadata
+
+            self._conversation_fence()
+            profile = self._conversation_profile
+            metadata = dialogue_tools_metadata(
+                final, synthesis, expected_evidence=profile.evidence_mode,
+                resource_ids=profile.resource_ids,
+            )
+            if metadata["dialogue_tools_status"] == "completed" and decision != "allow":
+                _reject()
+            result.update(metadata)
+        elif mode == "dialogue":
+            from apps.jarvis_api.dialogue_projection import dialogue_metadata
+
+            self._conversation_fence()
+            metadata = dialogue_metadata(
+                final, synthesis, expected_evidence=self._conversation_profile.evidence_mode,
+            )
+            if metadata['dialogue_status'] == 'completed' and (
+                decision != 'allow' or intent != 'general_assistance'
+            ):
+                _reject()
+            result.update(metadata)
+        elif mode == 'conversation':
+            from apps.jarvis_api.conversation_projection import conversation_metadata
+            self._conversation_fence()
+            profile = self._conversation_profile
+            metadata = conversation_metadata(
+                final, synthesis, expected_evidence=profile.evidence_mode,
+                resource_ids=profile.resource_ids,
+            )
+            if metadata['conversation_status'] == 'completed' and decision != 'allow':
+                _reject()
+            result.update(metadata)
         return result

@@ -95,6 +95,48 @@ def normalize_routing_text(content: str) -> str:
     return "".join(char for char in normalized if not unicodedata.combining(char)).casefold()
 
 
+_SOCIAL_PHRASE = (
+    r"(?:oi|ola|bom dia|boa tarde|boa noite|obrigad[oa]|ate logo|tchau|hello|hi|"
+    r"good morning|good afternoon|good evening|thank you|thanks|goodbye)"
+)
+_SOCIAL_TURN = re.compile(
+    r"(?:" + _SOCIAL_PHRASE + r"(?:[, ]+jarvis)?|jarvis[, :]+" + _SOCIAL_PHRASE + r")[.!?]*"
+)
+_LEADING_SOCIAL_MENTION = re.compile(
+    r'@(?:"([^"\r\n]{1,80})"|([\w:-]+(?:\.[\w:-]+)*)) +'
+)
+
+
+def _social_utterance(content: str) -> str | None:
+    """Read up to three leading routing labels without changing the raw input.
+
+    The caller still scans the original content for risk, operation and scope
+    uncertainty. This convenience does not resolve a name or authorize an agent.
+    """
+    remainder = content.lstrip(" ")
+    if not remainder.startswith("@"):
+        return content
+    for _ in range(3):
+        if not remainder.startswith("@"):
+            return remainder
+        match = _LEADING_SOCIAL_MENTION.match(remainder)
+        if match is None or len(match[1] or match[2]) > 80:
+            return None
+        remainder = remainder[match.end():]
+    return None if remainder.startswith("@") else remainder
+
+
+def is_simple_social_turn(content: str) -> bool:
+    """Recognize a bounded whole utterance, not a prefix, instruction or permission."""
+    if (type(content) is not str or not 1 <= len(content) <= 332
+            or any(unicodedata.category(char).startswith("C")
+                   or unicodedata.category(char) in {"Zl", "Zp"} for char in content)):
+        return False
+    utterance = _social_utterance(content)
+    return (utterance is not None and 1 <= len(utterance) <= 80
+            and _SOCIAL_TURN.fullmatch(normalize_routing_text(utterance).strip(" ")) is not None)
+
+
 @lru_cache(maxsize=128)
 def _keyword_pattern(keyword: str) -> re.Pattern[str]:
     family = _FAMILIES.get(keyword, re.escape(keyword).replace(r"\ ", r"\s+"))

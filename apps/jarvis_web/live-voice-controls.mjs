@@ -31,8 +31,16 @@ export function createLiveVoiceControls({ document = globalThis.document, host =
     node("live-mic-start").setAttribute?.("aria-label", state.status === "recording" ?
       "Encerrar gravação e transcrever localmente" : state.status === "capture_ready" ?
         "Transcrever gravação encerrada" : "Gravar microfone para revisão local");
+    node("live-mic-start").setAttribute?.("title", !paired ?
+      "Pareie a sessão e prepare a voz local para gravar" : !state.asrEnabled ?
+        "Clique em \"Preparar voz local\" para habilitar o microfone" : state.status === "recording" ?
+          "Clique para encerrar e transcrever localmente" : "Clique para gravar até 30 segundos");
+    if (node("live-voice-section")) {
+      node("live-voice-section").dataset.voiceState = active ? state.status :
+        state.pendingSpeech ? "armed" : (state.asrEnabled || state.ttsEnabled) ? "ready" : "idle";
+    }
     node("live-mic-finish").disabled = !paired || !["recording", "capture_ready"].includes(state.status);
-    node("live-voice-cancel").disabled = !active && !state.audioReady;
+    node("live-voice-cancel").disabled = !active && !state.audioReady && !state.pendingSpeech;
     node("live-voice-play").disabled = !paired || busy || !state.audioReady || state.status === "playing";
     node("live-auto-speak").disabled = !paired || !state.ttsEnabled;
     node("live-auto-speak").checked = state.autoSpeak;
@@ -40,6 +48,7 @@ export function createLiveVoiceControls({ document = globalThis.document, host =
     node("live-mic-start").setAttribute?.("aria-pressed", String(state.status === "recording"));
     node("live-voice-status").textContent = state.status === "error" ?
       `Voz indisponível (${state.errorCode}). O texto e a final do Core continuam disponíveis.` :
+      state.pendingSpeech ? "Fala automática aguardando a resposta do Core. Parar voz mantém o pedido de texto." :
       state.status === "idle" && (state.asrEnabled || state.ttsEnabled) ?
         `Motores locais preparados · fala ${state.engine ?? "não configurada"} experimental, qualidade não homologada.` :
         state.status === "idle" && paired && node("live-voice-enable").dataset.prepared === "true" ?

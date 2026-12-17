@@ -9,6 +9,8 @@ from __future__ import annotations
 import json
 
 from apps.jarvis_hermes.replay import build_replay_messages
+from inference_service.tool_loop_format import tool_loop_grounded_recall
+from shared.model_tool_loop import ToolAgentContext, agent_context_payload
 
 
 def _invalid(*_args):
@@ -33,8 +35,25 @@ def replay_host_context(content: str) -> list[dict[str, str]]:
         # Reject overflowed floats, surrogates and malformed unused fields too.
         json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8", "strict")
         fields = {"query", "available_resource_ids", "tool", "continuation", "observations"}
-        if type(value) is not dict or set(value) not in (fields, fields | {"history"}):
+        optional = {"history", "agent_context", "conversation_recall"}
+        if (type(value) is not dict or not fields <= set(value)
+                or not (set(value) - fields) <= optional):
             _invalid()
+        if "conversation_recall" in value:
+            # Metadata cannot introduce history, change pairs or authenticate a
+            # scope. The native Core owns context/result provenance checks.
+            tool_loop_grounded_recall(content)
+        if "agent_context" in value:
+            agent = value["agent_context"]
+            agent_fields = {"agent_id", "role", "constraints", "expecting", "peer_context"}
+            if (type(agent) is not dict or set(agent) != agent_fields | {"authority"}
+                    or type(agent["authority"]) is not str or agent["authority"] != "none"):
+                _invalid()
+            projected = agent_context_payload(ToolAgentContext(
+                **{key: agent[key] for key in agent_fields},
+            ))
+            if projected != agent:
+                _invalid()
         history = value.pop("history", [])
         if type(history) is not list or len(history) > 3:
             _invalid()

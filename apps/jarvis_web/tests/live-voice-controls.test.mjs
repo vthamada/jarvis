@@ -91,3 +91,14 @@ test("hide and disposal clear review and remove every input listener", () => {
   s.controls.dispose(); const before = s.calls.length;
   s.node("live-mic-start").trigger("click"); assert.equal(s.calls.length, before);
 });
+
+test("armed narration can be stopped while the textual response is still pending", () => {
+  const s = scene(); s.paired("one", "waiting");
+  s.set({ pendingSpeech: true });
+  assert.equal(s.node("live-voice-cancel").disabled, false);
+  assert.match(s.node("live-voice-status").textContent, /aguardando a resposta/);
+  s.node("live-voice-cancel").trigger("click");
+  assert.deepEqual(s.calls.slice(-1), ["cancel"]);
+  s.set({ pendingSpeech: false });
+  assert.equal(s.node("live-voice-cancel").disabled, true);
+});

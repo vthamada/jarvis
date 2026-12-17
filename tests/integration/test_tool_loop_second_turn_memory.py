@@ -23,6 +23,8 @@ from test_model_tool_loop_core import (
     _contract,
     _payload,
     _reports,
+    _ScriptedPort,
+    _tool,
 )
 
 from apps.jarvis_console.voice_pilot import _isolated_core
@@ -145,6 +147,45 @@ def test_second_turn_uses_unrepeated_arbitrary_preference_after_sqlite_restart(
     assert retained[0].response_text == first.response_text
     assert retained[1].request_content == QUERY
     assert retained[1].response_text == response.response_text
+
+
+def test_budget_limited_second_turn_keeps_history_and_persists_the_sourced_final(
+    tmp_path, monkeypatch,
+):
+    report = DOCUMENTATION + '"' * (8192 - len(DOCUMENTATION))
+    reader, reads, _ = _reports(tmp_path, monkeypatch, documentation=report)
+    runtime = tmp_path / "runtime"
+    label = "violet-spruce-926"
+    first = _seed_preference(runtime, label)
+
+    def verify_prompt(index, request):
+        payload = json.loads(request.messages[0].content)
+        assert label in payload["history"][0]["query"]
+        if index == 1:
+            assert payload["continuation"]["final_required"] is True
+            assert payload["continuation"]["unread_resource_ids"] == ["observability"]
+            assert payload["observations"][0]["text"] == report
+
+    analysis = "Documentation was read; observability was not reviewed."
+    port = _ScriptedPort([
+        _tool(),
+        {"kind": "final", "analysis": analysis,
+         "citations": [{"call_id": "call-1", "quote": DOCUMENTATION}]},
+    ], after_infer=verify_prompt)
+    core, _ = _configured_core(
+        runtime, ModelToolLoopConfig(
+            port=port, model=MODEL, reader=reader, include_canonical_history=True,
+        ), monkeypatch,
+    )
+    response = core.handle_input(_contract("budget-limited-second-turn"))
+    assert _payload(response)["model_tool_loop_status"] == "completed"
+    assert reads == ["documentation"]
+    assert _annex_values(response, "Analysis: ") == [analysis]
+    assert _annex_values(response, "Observed quote: ") == [DOCUMENTATION]
+    _assert_no_authority(response)
+    restarted = _isolated_core(runtime)
+    rows = restarted.memory_service.repository.fetch_recent_turns(first.session_id, 6)
+    assert [row.response_text for row in rows] == [first.response_text, response.response_text]
 
 
 @pytest.mark.parametrize("scope", ["default-off", "other-session", "other-subject"],

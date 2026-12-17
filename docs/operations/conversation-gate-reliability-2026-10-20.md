@@ -1,5 +1,33 @@
 # Conversa, memoria e confiabilidade do gate
 
+## Retenção de temporários — atualização 2026-11-14
+
+`python tools/engineering_gate.py --mode standard` agora limpa diretórios de
+payload somente da raiz UUID criada pela própria execução e após todos os checks
+passarem. JUnit, logs e demais arquivos da raiz permanecem byte a byte; um recibo
+`temp-retention.json` registra status/bytes/arquivos e hash do JUnit. Release só
+limpa depois de suas verificações posteriores ao pytest. Quick não aloca raiz.
+
+Use `--keep-temp` para depurar também uma execução bem-sucedida; falhas e
+interrupções sempre mantêm o workspace. `--temp-root` continua selecionando apenas
+um pai absoluto existente fora do projeto, nunca uma raiz existente a adotar.
+Não há varredura histórica, alteração de permissões ou exclusão de chats/modelos.
+Links/junctions não são seguidos nem removidos; seus diretórios ancestrais ficam.
+Root/pai/entradas trocados, XML inválido ou erro de exclusão resultam em retenção
+explícita, eventualmente parcial, sem transformar uma falha dos testes em sucesso.
+Recibo existente não é sobrescrito/reaberto; todos os checks continuam obrigatórios.
+Isto não protege contra um escritor hostil concorrente entre chamadas de filesystem.
+
+Os dois testes de benchmark usam `tmp_path`, evitando seus helpers persistentes
+em `jarvis-tests`. Prova focada desta versão:90pass/zero skip, inclusive junction
+real no Windows e pytest em processo filho. Standard integral passou13.763pass/
+124skip, zero falhas/erros,13.887 testes,1.971,952s. A própria execução removeu
+9.931arquivos/1.465.323.854bytes; manteve apenas2.630.259bytes de JUnit/recibo.
+JUnit da raiz18f4b9908ed54c3eae41ff9167fd3bc3 teve SHA-256 conferido contra o recibo;
+zero links e nenhum diretório restante. Não equivale a prova física Linux ou
+garantia de remoção em falhas/links. Aceites históricos de modelo real abaixo
+não constituem uma nova campanha; esta rodada não fez inferência ou síntese.
+
 Data: 2026-10-20. Continuidade do WIP integrado, sem ampliar autoridade ou prazo
 do produto. Slice de implementacao validado pelo standard; aceite de conversa
 util com modelo real continua pendente.

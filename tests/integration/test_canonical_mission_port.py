@@ -55,6 +55,34 @@ def test_repeated_binding_does_not_reuse_runtime_or_enter_core_again(tmp_path):
     assert control.snapshot()["core_turns"] == 1
 
 
+@pytest.mark.parametrize("term", ["sources", "ref", "text"])
+def test_serialization_labels_are_not_lexical_evidence(tmp_path, term):
+    class Model:
+        def infer(self, *_args, **_options):
+            pytest.fail("irrelevant source reached model synthesis")
+
+    control = CanonicalMissionTaskPort(
+        tmp_path, authorized=True, inference_port=Model(), model="test-model",
+    )
+    selected = request()
+    selected = replace(selected, brief=f"{selected.brief} Focus on {term}.",
+                       sources=(Source("a", "owner=Ada"),))
+    result = control.execute(selected)
+    assert result.status == "incomplete" and result.payload == b""
+    assert control.snapshot()["last_outcome"] == "source_relevance_missing"
+    assert control.snapshot()["core_turns"] == 0
+
+
+@pytest.mark.parametrize("source", [Source("text", "owner=Ada"), Source("a", "TEXT=Ada")])
+def test_same_word_counts_when_present_in_an_original_source_value(tmp_path, source):
+    control = CanonicalMissionTaskPort(tmp_path, authorized=True)
+    selected = request()
+    selected = replace(selected, brief=f"{selected.brief} Focus on text.", sources=(source,))
+    result = control.execute(selected)
+    assert result.status == "completed"
+    assert control.snapshot()["canonical_finals_verified"] == 1
+
+
 def test_event_drift_prevents_publishing_an_unverified_canonical_answer(tmp_path):
     def corrupting_factory(runtime):
         core = _isolated_core(runtime)

@@ -11,6 +11,11 @@ from sys import executable
 from tempfile import gettempdir
 from uuid import uuid4
 
+if __package__:
+    from .gate_temp_retention import create_gate_temp, prune_successful_temp
+else:
+    from gate_temp_retention import create_gate_temp, prune_successful_temp
+
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT_PYTHON = ROOT / ".venv" / "Scripts" / "python.exe"
 RUNNER = str(PROJECT_PYTHON) if PROJECT_PYTHON.exists() else executable
@@ -43,6 +48,23 @@ def parse_args() -> Namespace:
         metavar="ABSOLUTE_DIRECTORY",
         help="Existing parent outside the repository for fresh gate temporary files.",
     )
+    parser.add_argument(
+        "--fail-fast",
+        action="store_true",
+        help="Stop pytest after its first failure; a partial failing run never passes the gate.",
+    )
+    parser.add_argument(
+        "--keep-temp",
+        action="store_true",
+        help="Keep successful-run fixture payload too; failed runs always retain artifacts.",
+    )
+    parser.add_argument(
+        "--skip-web",
+        dest="include_web",
+        action="store_false",
+        default=True,
+        help="Skip Node web UI unit/contract tests (enabled by default in CLI runs).",
+    )
     return parser.parse_args()
 
 
@@ -68,8 +90,16 @@ def _new_temp_root(parent: Path | None = None) -> Path:
     return selected / f"jarvis-engineering-gate-{uuid4().hex}"
 
 
+def _web_node_test_files() -> list[str]:
+    web_tests = ROOT / "apps" / "jarvis_web" / "tests"
+    if not web_tests.is_dir():
+        return []
+    return [str(path.relative_to(ROOT)) for path in sorted(web_tests.glob("*.test.mjs"))]
+
+
 def build_gate_steps(
     *, mode: str, include_controlled: bool, temp_root: Path | None = None,
+    fail_fast: bool = False, include_web: bool = False,
 ) -> list[GateStep]:
     """Describe checks without creating or removing any temporary directory."""
     steps = [
@@ -87,6 +117,16 @@ def build_gate_steps(
         ),
     ]
 
+    if include_web:
+        web_files = _web_node_test_files()
+        if web_files:
+            steps.append(
+                GateStep(
+                    label="web node tests",
+                    command=["node", "--test", "--test-concurrency=1", *web_files],
+                )
+            )
+
     if mode in {"standard", "release"}:
         pytest_basetemp = (temp_root if temp_root is not None else _new_temp_root()) / "pytest"
         steps.append(
@@ -97,6 +137,7 @@ def build_gate_steps(
                     "-m",
                     "pytest",
                     "-q",
+                    *(["-x"] if fail_fast else []),
                     "--basetemp",
                     str(pytest_basetemp),
                     "--junitxml",
@@ -191,21 +232,27 @@ def main() -> None:
     if selected_parent is not None:
         selected_parent = _temporary_parent(selected_parent)
     temp_root = None
+    temp_owner = None
     if args.mode in {"standard", "release"}:
         _validate_pytest_environment()
         temp_root = _new_temp_root(selected_parent)
         # Only a fresh UUID-scoped child is owned by this invocation. Never
         # clear an existing path or remove its parent; retain failure artifacts.
-        temp_root.mkdir(exist_ok=False)
+        temp_owner = create_gate_temp(temp_root, ROOT)
         print(f"[engineering-gate] temporary files: {temp_root}")
     steps = build_gate_steps(
         mode=args.mode,
         include_controlled=args.include_controlled,
         temp_root=temp_root,
+        fail_fast=getattr(args, "fail_fast", False),
+        include_web=getattr(args, "include_web", False),
     )
     for step in steps:
         print(f"[engineering-gate] running: {step.label}")
         run_step(step, temp_root=temp_root)
+    if temp_owner is not None:
+        retention = prune_successful_temp(temp_owner, keep=getattr(args, "keep_temp", False))
+        print(f"[engineering-gate] temp retention: {retention}")
     print("[engineering-gate] all checks passed")
 
 

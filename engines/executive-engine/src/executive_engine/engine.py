@@ -9,6 +9,7 @@ from shared.contracts import InputContract
 from .intent_scope import (
     MAX_ROUTING_CHARS,
     inspect_intent_scope,
+    is_simple_social_turn,
     keyword_hits,
     matching_keywords,
     normalize_routing_text,
@@ -95,9 +96,13 @@ class ExecutiveEngine:
 
     name = "executive-engine"
 
-    def direct(self, contract: InputContract) -> ExecutiveDirective:
+    def direct(
+        self, contract: InputContract, *, allow_social_turns: bool = False,
+    ) -> ExecutiveDirective:
         """Return a directive for knowledge, deliberation, and operation routing."""
 
+        if type(allow_social_turns) is not bool:
+            raise ValueError("invalid_social_turn_option")
         scope = inspect_intent_scope(contract.content)
         lowered = scope.normalized
         planning_hits = keyword_hits(lowered, PLANNING_KEYWORDS)
@@ -124,6 +129,10 @@ class ExecutiveEngine:
             analysis_hits=analysis_hits,
             execution_hits=execution_hits,
         )
+        if (allow_social_turns and scope.uncertainty is None
+                and intent == "general_assistance" and not risk_markers and execution_hits == 0
+                and is_simple_social_turn(contract.content)):
+            ambiguity_reason = None
         requires_clarification = ambiguity_reason is not None
         preferred_response_mode = self.preferred_response_mode(
             intent=intent,

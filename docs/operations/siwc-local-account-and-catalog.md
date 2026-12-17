@@ -1,5 +1,13 @@
 # MB222: conta local ChatGPT e catalogo SIWC
 
+2026-10-25: nova autorização de até6inferências sintéticas/gpt-6.1-sol, refresh
+somente expirada. Perfil único/escopo do plano confirmados;1refresh explícito
+passou, perfil preservado e sessão válida. Primeira tentativa de modelo teve
+catálogo/seleção completos, POST200 sem Content-Type e recusa antes SSE. Parada
+conforme autorização:0inferências aceitas, nenhum retry, segundo refresh ou API paga.
+Não significa que o login inteiro falhou nem comprova acesso útil ao modelo.
+Diagnóstico atual em [aceite OAuth](real-oauth-acceptance.md); notas abaixo históricas.
+
 2026-10-18: mesma conta confirmada/unico perfil, sessao expirada renovada uma vez
 sob autorizacao explicita. Catalogo/selecao gpt-6.1-sol passaram na prova seguinte;
 unica inferencia HTTP200/Content-Typeausente foi recusada. Sem segundo refresh,

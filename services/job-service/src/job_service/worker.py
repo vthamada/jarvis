@@ -4,6 +4,7 @@ from .store import (
     CODE_FIXTURE_TASKS,
     CORE_TASK,
     DURABLE_CORE_TASK,
+    REPORT_CHANGE_TASK,
     JobSnapshot,
     JobStoreError,
     SqliteJobStore,
@@ -33,6 +34,8 @@ class FixtureJobWorker:
             raise JobStoreError("fixture_worker_core_refused")
         if before.spec.task_ref in CODE_FIXTURE_TASKS:
             raise JobStoreError("fixture_worker_code_refused")
+        if before.spec.task_ref == REPORT_CHANGE_TASK:
+            raise JobStoreError("fixture_worker_report_refused")
         claim = self.store.claim(
             job_id,
             worker_id=self.worker_id,

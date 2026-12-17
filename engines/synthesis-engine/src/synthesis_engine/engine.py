@@ -24,6 +24,7 @@ from shared.contracts import (
     PostTaskReflectionContract,
     SpecialistContributionContract,
 )
+from shared.conversation_recall import render_recall
 from shared.domain_registry import (
     WorkflowRuntimeGuidance,
     resolve_workflow_policy,
@@ -33,6 +34,7 @@ from shared.domain_registry import (
 from shared.mind_domain_specialist_contract import (
     build_mind_domain_specialist_runtime_policy,
 )
+from shared.model_dialogue import DialogueOutcome
 from shared.model_tool_loop import ToolLoopOutcome
 from shared.reviewed_knowledge import (
     GENERATIVE_ANALYSIS_MARKER,
@@ -114,6 +116,8 @@ class SynthesisInput:
     reviewed_knowledge_query: str | None = field(default=None, repr=False)
     model_tool_loop_outcome: ToolLoopOutcome | None = field(default=None, repr=False)
     model_tool_loop_guard: Callable[[], str | None] | None = field(default=None, repr=False)
+    model_dialogue_outcome: DialogueOutcome | None = field(default=None, repr=False)
+    model_dialogue_guard: Callable[[], str | None] | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -162,6 +166,12 @@ class SynthesisResult:
     model_tool_loop_evidence_mode: str | None = None
     model_tool_loop_observation_count: int = 0
     model_tool_loop_analysis_characters: int = 0
+    model_tool_loop_recall_characters: int = 0
+    model_dialogue_status: str = "disabled"
+    model_dialogue_error_code: str | None = None
+    model_dialogue_evidence_mode: str | None = None
+    model_dialogue_reply_characters: int = 0
+    model_dialogue_recall_characters: int = 0
 
 
 class SynthesisEngine:
@@ -454,6 +464,8 @@ class SynthesisEngine:
         native = self._annotate_reviewed_source(
             self._compose_native_result(synthesis_input), synthesis_input,
         )
+        if getattr(synthesis_input, "model_dialogue_outcome", None) is not None:
+            return self._compose_model_dialogue(native, synthesis_input)
         # Older input projections do not carry this opt-in extension.
         if getattr(synthesis_input, "model_tool_loop_outcome", None) is not None:
             return self._compose_tool_loop(native, synthesis_input)
@@ -498,11 +510,15 @@ class SynthesisEngine:
 
     @staticmethod
     def _generative_eligible(native, value):
+        return SynthesisEngine._model_text_eligible(native, value, {"analysis"})
+
+    @staticmethod
+    def _model_text_eligible(native, value, intents):
         plan = value.deliberative_plan
         return (
             value.extractive_context is not None
             and value.governance_decision.decision == PermissionDecision.ALLOW
-            and value.intent == "analysis"
+            and value.intent in intents
             and native.output_validation_status == "coherent"
             and not native.output_validation_errors
             and not native.workflow_output_errors
@@ -531,6 +547,73 @@ class SynthesisEngine:
             return False
         native = self._annotate_reviewed_source(self._compose_native_result(value), value)
         return self._generative_eligible(native, value)
+
+    def model_dialogue_eligible(self, value: SynthesisInput) -> bool:
+        """Conversation never reclassifies execution, analysis or clarification."""
+        if self._inference_port is not None or self._generative_port is not None:
+            return False
+        native = self._annotate_reviewed_source(self._compose_native_result(value), value)
+        return (value.reviewed_knowledge is None
+                and self._model_text_eligible(native, value, {"general_assistance"}))
+
+    def _compose_model_dialogue(self, native, value):
+        """Publish only a bounded untrusted annex, with USER attribution rechecked."""
+        outcome = value.model_dialogue_outcome
+
+        def reject(code, status="refused"):
+            return replace(native, model_dialogue_status=status, model_dialogue_error_code=code)
+
+        if (type(outcome) is not DialogueOutcome or type(outcome.status) is not str
+                or outcome.status not in {
+                    "completed", "withheld", "refused", "failed", "cancelled", "timed_out",
+                }):
+            return reject("invalid_outcome")
+        if outcome.status != "completed":
+            return reject(outcome.error_code, outcome.status)
+
+        def publication_refusal():
+            try:
+                code = (value.model_dialogue_guard() if callable(value.model_dialogue_guard)
+                        else "publication_guard_missing")
+            except Exception:
+                code = "context_changed"
+            if code is None:
+                return None
+            if code not in {
+                "cancelled", "timed_out", "context_changed", "publication_guard_missing",
+            }:
+                code = "context_changed"
+            return reject(code, code if code in {"cancelled", "timed_out"} else "refused")
+
+        refused = publication_refusal()
+        if refused is not None:
+            return refused
+        if (value.model_tool_loop_outcome is not None or not self.model_dialogue_eligible(value)):
+            return reject("scope_denied", "withheld")
+        try:
+            if (outcome.error_code is not None or type(outcome.reply) is not str
+                    or not 1 <= len(outcome.reply) <= 4000 or not outcome.reply.strip()
+                    or "\x00" in outcome.reply or type(outcome.evidence_mode) is not str
+                    or outcome.evidence_mode not in {"fixture", "injected_transport", "live"}
+                    or outcome.recall_context is None
+                    or outcome.recall_context.query != value.extractive_context.content):
+                return reject("invalid_outcome")
+            recalled = render_recall(outcome.recall_result, outcome.recall_context)
+            rendered = (GENERATIVE_ANALYSIS_MARKER + "Dialogue reply: " + _literal(outcome.reply)
+                        + "\nConversation recall: " + _literal(recalled)
+                        + "\nScope: conversation_only; no tools or external actions.")
+            refused = publication_refusal()
+            if refused is not None:
+                return refused
+            if render_recall(outcome.recall_result, outcome.recall_context) != recalled:
+                return reject("invalid_conversation_recall")
+            return replace(native, response_text=native.response_text + "\n\n" + rendered,
+                           model_dialogue_status="completed",
+                           model_dialogue_evidence_mode=outcome.evidence_mode,
+                           model_dialogue_reply_characters=len(outcome.reply),
+                           model_dialogue_recall_characters=len(recalled))
+        except Exception:
+            return reject("invalid_outcome")
 
     def _compose_tool_loop(self, native, value):
         """Only native synthesis publishes a validated, explicitly untrusted annex."""
@@ -568,6 +651,20 @@ class SynthesisEngine:
         if not self.model_tool_loop_eligible(value):
             return reject("scope_denied", "withheld")
         try:
+            recall_context = getattr(outcome, "recall_context", None)
+            recall_result = getattr(outcome, "recall_result", None)
+            if (recall_context is None) != (recall_result is None):
+                return reject("invalid_conversation_recall")
+            recalled = None
+            if recall_context is not None:
+                # Attribution is revalidated at the sovereign publication boundary.
+                # It proves a USER span occurred, not relevance, truth or permission.
+                try:
+                    recalled = render_recall(recall_result, recall_context)
+                except Exception:
+                    return reject("invalid_conversation_recall")
+                if not 1 <= len(recalled) <= 8192:
+                    return reject("invalid_conversation_recall")
             observations = {item.call_id: item for item in outcome.observations}
             if (not 1 <= len(observations) <= 3
                     or len(observations) != len(outcome.observations)
@@ -588,15 +685,27 @@ class SynthesisEngine:
                     observations[citation.call_id].resource_id,
                 )
                 rendered += "\nObserved quote: " + _literal(citation.quote)
+            if recalled is not None:
+                rendered += "\nConversation recall: " + _literal(recalled)
             refused = publication_refusal()
             if refused is not None:
                 return refused
+            if (getattr(outcome, "recall_context", None) is not recall_context
+                    or getattr(outcome, "recall_result", None) is not recall_result):
+                return reject("invalid_conversation_recall")
+            if recalled is not None:
+                try:
+                    if render_recall(recall_result, recall_context) != recalled:
+                        return reject("invalid_conversation_recall")
+                except Exception:
+                    return reject("invalid_conversation_recall")
             return replace(
                 native, response_text=native.response_text + "\n\n" + rendered,
                 model_tool_loop_status="completed",
                 model_tool_loop_evidence_mode=outcome.evidence_mode,
                 model_tool_loop_observation_count=len(observations),
                 model_tool_loop_analysis_characters=len(outcome.analysis),
+                model_tool_loop_recall_characters=len(recalled) if recalled is not None else 0,
             )
         except Exception:
             return reject("invalid_outcome")

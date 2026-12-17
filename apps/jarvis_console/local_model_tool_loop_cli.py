@@ -79,7 +79,8 @@ def _invalid():
 def _host_selection(*, reports, authorized, confirmed, reports_confirmed,
                     upstream_egress_acknowledged, session_id, model, endpoint,
                     timeout_seconds, include_content, core_factory=None,
-                    port_factory=None, cancellation=None, phase_observer=None):
+                    port_factory=None, cancellation=None, phase_observer=None,
+                    native_tool_calls=False, bound_tool_progress=False):
     if (authorized is not True or confirmed is not True or reports_confirmed is not True
             or upstream_egress_acknowledged is not True
             or type(session_id) is not str
@@ -92,6 +93,9 @@ def _host_selection(*, reports, authorized, confirmed, reports_confirmed,
             or (core_factory is not None and not callable(core_factory))
             or (port_factory is not None and not callable(port_factory))
             or (phase_observer is not None and not callable(phase_observer))
+            or type(native_tool_calls) is not bool
+            or type(bound_tool_progress) is not bool
+            or (bound_tool_progress and native_tool_calls)
             or (cancellation is not None and not isinstance(cancellation, Event))):
         _invalid()
     ensure_src_paths()
@@ -100,7 +104,10 @@ def _host_selection(*, reports, authorized, confirmed, reports_confirmed,
 
     # Both constructors are lexical/inert: no DNS, socket, stat or report read.
     # Even trusted test seams cannot bypass validation of the host destination.
-    transport = LocalChatHttpTransport(endpoint=endpoint, phase_observer=phase_observer)
+    transport = LocalChatHttpTransport(endpoint=endpoint, phase_observer=phase_observer,
+                                       native_tool_calls=native_tool_calls,
+                                       **({"bound_tool_progress": True}
+                                          if bound_tool_progress else {}))
     reader = LocalReportReader(dict(reports))
     return transport, reader
 
@@ -111,7 +118,7 @@ def analyze_local_reports(document, *, reports, endpoint, model, session_id,
                           include_content=False, core_factory=None, port_factory=None,
                           cancellation=None, include_canonical_history=False,
                           include_phase_diagnostics=False, structured_tool_output=False,
-                          hermes_context=False):
+                          hermes_context=False, native_tool_calls=False):
     """Explicit host composition; input/model fields never select network targets.
 
     ``port_factory(endpoint, model)`` is a trusted injected-transport test seam,
@@ -129,7 +136,10 @@ def analyze_local_reports(document, *, reports, endpoint, model, session_id,
                 or type(include_phase_diagnostics) is not bool
                 or type(structured_tool_output) is not bool
                 or type(hermes_context) is not bool
-                or ((structured_tool_output or hermes_context) and port_factory is not None)):
+                or type(native_tool_calls) is not bool
+                or (native_tool_calls and (structured_tool_output or hermes_context))
+                or ((structured_tool_output or hermes_context or native_tool_calls)
+                    and port_factory is not None)):
             _invalid()
         diagnostics = _PhaseDiagnostics() if include_phase_diagnostics else None
         transport, reader = _host_selection(
@@ -139,6 +149,7 @@ def analyze_local_reports(document, *, reports, endpoint, model, session_id,
             timeout_seconds=timeout_seconds, include_content=include_content,
             core_factory=core_factory, port_factory=port_factory, cancellation=cancellation,
             phase_observer=(diagnostics.observer("transport") if diagnostics else None),
+            native_tool_calls=native_tool_calls,
         )
         if (type(document) is not dict or set(document) != {"schema_version", "query"}
                 or type(document["schema_version"]) is not str
@@ -162,6 +173,7 @@ def analyze_local_reports(document, *, reports, endpoint, model, session_id,
                 phase_observer=(diagnostics.observer("provider") if diagnostics else None),
                 structured_tool_output=structured_tool_output,
                 hermes_context=hermes_context,
+                native_tool_calls=native_tool_calls,
             )
             expected_evidence = "live"
         else:
@@ -200,6 +212,9 @@ def analyze_local_reports(document, *, reports, endpoint, model, session_id,
         if hermes_context:
             result.update(hermes_context_requested=True,
                           hermes_context_scope="adapted_text_replay")
+        if native_tool_calls:
+            result.update(native_tool_calls_requested=True,
+                          native_tool_calls_protocol="chat_completions")
         encoded = json.dumps(result, ensure_ascii=True, allow_nan=False)
         if len(encoded) > 262144 or redactor.redact(encoded)[1]:
             _invalid()
@@ -234,6 +249,11 @@ def main(argv=None):
               "all tools and citations; no JSON repair, retries or native tools."),
     )
     parser.add_argument(
+        "--native-tool-calls", action="store_true",
+        help=("Use native Chat Completions function calls and canonical tool-result replay. "
+              "Proposals still pass through Core authorization; no provider-side execution."),
+    )
+    parser.add_argument(
         "--hermes-context", action="store_true",
         help=("Experiment with the pinned Hermes-derived text replay of canonical history "
               "and current progress. No Hermes dispatcher or separate memory store."),
@@ -249,6 +269,8 @@ def main(argv=None):
     )
     try:
         args = parser.parse_args(argv)
+        if args.native_tool_calls and (args.structured_tool_output or args.hermes_context):
+            _invalid()
         reports = {}
         for selection in args.report:
             resource_id, separator, location = selection.partition("=")
@@ -261,6 +283,7 @@ def main(argv=None):
             reports_confirmed=args.confirm_reports,
             upstream_egress_acknowledged=args.acknowledge_upstream_egress,
             timeout_seconds=args.timeout_seconds, include_content=args.include_content,
+            native_tool_calls=args.native_tool_calls,
         )
         _host_selection(**options)  # Refuse invalid host choices before consuming stdin.
         result = analyze_local_reports(

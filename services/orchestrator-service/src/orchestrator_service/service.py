@@ -43,7 +43,17 @@ from orchestrator_service.artifact_physical_saga import (
     ArtifactPhysicalSagaCoordinator,
     ArtifactPhysicalSagaRunResult,
 )
-from orchestrator_service.model_tool_loop import ModelToolLoopConfig, run_core_tool_loop
+from orchestrator_service.model_dialogue import (
+    ModelDialogueConfig,
+    dialogue_scope_available,
+    run_core_dialogue,
+    scoped_dialogue_report_tools,
+)
+from orchestrator_service.model_tool_loop import (
+    ModelToolLoopConfig,
+    active_model_tool_loop,
+    run_core_tool_loop,
+)
 from shared.action_confirmation import (
     action_intent_fingerprint,
     build_action_intent,
@@ -342,6 +352,7 @@ class OrchestratorService:
             ArtifactPhysicalAttestationLeaseAuthority | None
         ) = None,
         model_tool_loop: ModelToolLoopConfig | None = None,
+        model_dialogue: ModelDialogueConfig | None = None,
     ) -> None:
         self.governance_service = governance_service or GovernanceService()
         self._artifact_physical_attestation_authority = (
@@ -381,6 +392,10 @@ class OrchestratorService:
         if model_tool_loop is not None and type(model_tool_loop) is not ModelToolLoopConfig:
             raise ValueError("invalid_tool_loop_configuration")
         self.model_tool_loop = model_tool_loop
+        if (model_dialogue is not None and type(model_dialogue) is not ModelDialogueConfig
+                or model_dialogue is not None and model_tool_loop is not None):
+            raise ValueError("invalid_dialogue_configuration")
+        self.model_dialogue = model_dialogue
         self.artifact_physical_sagas = ArtifactPhysicalSagaCoordinator(
             memory=self.memory_service,
             governance=self.governance_service,
@@ -388,6 +403,16 @@ class OrchestratorService:
             observability=self.observability_service,
             now=artifact_physical_clock or self.now,
             failure_injector=artifact_physical_failure_injector,
+        )
+
+    def collaboration_for(self, owner_ref: str, *, authorized: bool = False,
+                          model_bindings=None, include_agent_memory: bool = False):
+        """Bind an opt-in host-local collaboration surface; not human authentication."""
+        from orchestrator_service.collaboration import CollaborationCoordinator
+
+        return CollaborationCoordinator(
+            self, owner_ref, authorized=authorized, model_bindings=model_bindings,
+            include_agent_memory=include_agent_memory,
         )
 
     def execute_artifact_physical_apply(
@@ -1590,7 +1615,13 @@ class OrchestratorService:
         events = continuity_result.events
         memory_recovery_result = continuity_result.memory_recovery_result
 
-        directive = self.executive_engine.direct(contract)
+        if (dialogue_scope_available(self) and contract.adapter_action_request is None
+                and contract.mission_id is None and reviewed_knowledge is None):
+            # Resolve only whole social utterances before planning/governance.
+            # Input metadata cannot select this host-only, tool-free context.
+            directive = self.executive_engine.direct(contract, allow_social_turns=True)
+        else:
+            directive = self.executive_engine.direct(contract)
         identity_profile = self.identity_engine.get_profile()
         identity_style_preview = self.identity_engine.build_response_style(
             intent=directive.intent,
@@ -1763,16 +1794,20 @@ class OrchestratorService:
                 )
             )
 
-        deliberative_plan = self.planning_engine.build_task_plan(
-            self._build_planning_context(
+        planning_context = self._build_planning_context(
                 contract,
                 directive=directive,
                 memory_recovery_result=memory_recovery_result,
                 cognitive_snapshot=cognitive_snapshot,
                 knowledge_result=knowledge_result,
                 memory_route_guidance=memory_route_guidance,
-            )
         )
+        if planning_context.conversation_only:
+            events.append(self.make_event("model_dialogue_scope_selected", contract, {
+                "scope": "conversation_only", "tools": [], "handoffs": [],
+                "authority": "host_constraint",
+            }))
+        deliberative_plan = self.planning_engine.build_task_plan(planning_context)
         memory_influence_decision = deliberative_plan.memory_influence_policy_decision
         if memory_influence_decision is None:
             raise RuntimeError("planning omitted governed memory influence decision")
@@ -2811,6 +2846,8 @@ class OrchestratorService:
 
         if self.model_tool_loop is not None:
             raise ValueError("model_tool_loop_native_only")
+        if self.model_dialogue is not None:
+            raise ValueError("model_dialogue_native_only")
         if reviewed_knowledge is None and knowledge_review is None:
             self.memory_service.validate_input_subject_scope(contract)
         from orchestrator_service.langgraph_flow import LangGraphFlowRunner
@@ -5671,6 +5708,15 @@ class OrchestratorService:
         return PlanningContext(
             intent=directive.intent,
             query=contract.content,
+            conversation_only=(
+                dialogue_scope_available(self)
+                and directive.intent == "general_assistance"
+                and not directive.requires_clarification
+                and not directive.should_execute_operation and not directive.risk_markers
+                and directive.preferred_response_mode == "direct_guidance"
+                and contract.adapter_action_request is None and contract.mission_id is None
+                and (knowledge_result is None or knowledge_result.reviewed_knowledge is None)
+            ),
             recovered_context=recovered,
             active_domains=cognitive_snapshot.active_domains,
             mission_id=str(contract.mission_id) if contract.mission_id else None,
@@ -6541,13 +6587,40 @@ class OrchestratorService:
                     operation_result.surface_continuity_status if operation_result else None
                 ),
         )
-        if self.model_tool_loop is not None and contract is not None:
+        selected_loop = active_model_tool_loop(self, contract) if contract is not None else None
+        if self.model_dialogue is not None and contract is not None:
+            def emit(name, payload):
+                if tool_loop_events is not None:
+                    tool_loop_events.append(self.make_event(name, contract, payload))
+
+            if (getattr(self.model_dialogue, "report_tools", None) is not None
+                    and synthesis_input.intent == "analysis"):
+                # Route only a natively classified report task. General dialogue
+                # keeps its strict tool-free protocol; report finals keep their
+                # mandatory observations/citations and separate USER attribution.
+                with scoped_dialogue_report_tools(self, contract, self.model_dialogue) as tools:
+                    outcome, publication_guard = run_core_tool_loop(
+                        self, tools, contract, synthesis_input, emit=emit,
+                    )
+                    return self.synthesis_engine.compose_result(replace(
+                        synthesis_input, model_tool_loop_outcome=outcome,
+                        model_tool_loop_guard=publication_guard,
+                    ))
+
+            outcome, publication_guard = run_core_dialogue(
+                self, self.model_dialogue, contract, synthesis_input, emit=emit,
+            )
+            synthesis_input = replace(
+                synthesis_input, model_dialogue_outcome=outcome,
+                model_dialogue_guard=publication_guard,
+            )
+        elif selected_loop is not None and contract is not None:
             def emit(name, payload):
                 if tool_loop_events is not None:
                     tool_loop_events.append(self.make_event(name, contract, payload))
 
             outcome, publication_guard = run_core_tool_loop(
-                self, self.model_tool_loop, contract, synthesis_input, emit=emit,
+                self, selected_loop, contract, synthesis_input, emit=emit,
             )
             synthesis_input = replace(
                 synthesis_input, model_tool_loop_outcome=outcome,
@@ -6609,12 +6682,21 @@ class OrchestratorService:
             "model_tool_loop_evidence_mode": result.model_tool_loop_evidence_mode,
             "model_tool_loop_observation_count": result.model_tool_loop_observation_count,
             "model_tool_loop_analysis_characters": result.model_tool_loop_analysis_characters,
+            "model_tool_loop_recall_characters": result.model_tool_loop_recall_characters,
         }
         if result.reviewed_source_status != "not_requested":
             payload.update({
                 "reviewed_source_status": result.reviewed_source_status,
                 "reviewed_source_error_code": result.reviewed_source_error_code,
                 "reviewed_source_quote_characters": result.reviewed_source_quote_characters,
+            })
+        if getattr(result, "model_dialogue_status", "disabled") != "disabled":
+            payload.update({
+                "model_dialogue_status": result.model_dialogue_status,
+                "model_dialogue_error_code": result.model_dialogue_error_code,
+                "model_dialogue_evidence_mode": result.model_dialogue_evidence_mode,
+                "model_dialogue_reply_characters": result.model_dialogue_reply_characters,
+                "model_dialogue_recall_characters": result.model_dialogue_recall_characters,
             })
         return payload
 

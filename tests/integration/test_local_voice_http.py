@@ -15,15 +15,22 @@ from pathlib import Path
 from time import monotonic
 
 import pytest
+from synthesis_engine.generative_analysis import _literal
 
 from apps.jarvis_api.analysis_service import AnalysisService
-from apps.jarvis_api.contracts import ANALYSIS_SCHEMA, MAX_BODY_BYTES, LocalWebRejected
+from apps.jarvis_api.contracts import (
+    ANALYSIS_SCHEMA,
+    CONVERSATION_SCHEMA,
+    MAX_BODY_BYTES,
+    LocalWebRejected,
+)
 from apps.jarvis_api.local_auth import LocalAuth
 from apps.jarvis_api.local_server import CSP, LocalWebHandler, create_server
 from apps.jarvis_api.voice_profile import LocalAsrConfig, LocalVoiceProfile
 from apps.jarvis_api.voice_service import MAX_CAPTURE_BYTES, LocalVoiceService
 from apps.jarvis_console.persistent_tts import LocalFinalTtsConfig
 from apps.jarvis_console.voice_pilot import _isolated_core
+from shared.reviewed_knowledge import GENERATIVE_ANALYSIS_MARKER
 
 TICKET = "web-request-" + "1" * 32
 TRANSCRIPT = "Compare os relatórios de documentação e observabilidade do piloto."
@@ -433,6 +440,40 @@ def test_finished_wav_cannot_be_fetched_without_current_paired_authority(case):
         status, _, raw = request(ctx, "/api/voice/audio/" + job_id, headers=headers)
         assert_fixed_error(status, raw, {401, 403})
         assert b"RIFF" not in raw and not ctx["analysis"].submissions
+
+
+@pytest.mark.parametrize("valid_projection", [True, False])
+def test_native_analysis_speech_over_http_keeps_canonical_and_ticket_binding(valid_projection):
+    # The authenticated loopback and actual voice service are real; analysis
+    # envelope and WAV worker are explicit fixtures, not model/voice evidence.
+    analysis = AnalysisFixture()
+    text = "Há 13 itens revisados. Sem meta, não afirmo que o objetivo foi atingido."
+    recall = "Não identifiquei uma declaração sua para responder a essa parte; não sei."
+    final = FINAL + "\n\n" + GENERATIVE_ANALYSIS_MARKER + "\n".join((
+        "Analysis: " + _literal(text), 'Selected report: "documentation"',
+        'Observed quote: "13 reviewed items"', "Conversation recall: " + _literal(recall),
+    ))
+    analysis.result["schema_version"] = CONVERSATION_SCHEMA
+    analysis.result["result"].update({
+        "response_text": final, "conversation_status": "completed",
+        "conversation_error_code": None, "conversation_evidence_mode": "injected_transport",
+        "conversation_observation_count": 1,
+        "conversation_analysis_characters": len(text) if valid_projection else 1,
+        "conversation_recall_characters": len(recall),
+    })
+    original = deepcopy(analysis.result)
+    with running(analysis=analysis) as ctx:
+        pair(ctx)
+        job_id = start_speech(ctx)["job_id"]
+        assert poll(ctx, job_id)["audio_available"] is True
+        assert ctx["speeches"] == [text + "\n\n" + recall if valid_projection else final]
+        assert start_speech(ctx)["job_id"] == job_id
+        assert len(ctx["speeches"]) == 1
+        status, _, raw = request(ctx, "/api/voice/audio/" + job_id)
+        assert status == 200 and raw == pcm_wav()
+        assert analysis.result == original and not analysis.submissions
+        assert [phase for phase, _ in analysis.audits] == ["requested", "finished"]
+        assert all("13 reviewed" not in repr(metadata) for _, metadata in analysis.audits)
 
 
 def test_another_valid_paired_session_cannot_fetch_known_job():

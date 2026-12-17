@@ -1,5 +1,14 @@
 # Technology Absorption Order
 
+### Graphify: experimento executado, não promoção — 2026-10-29
+
+[Piloto AST-only](../implementation/graphify-code-only-experiment-2026-10-29.md)
+com versão/hash pinados e sem modelos: grafo técnico igualou localização de
+fontes do rg; pergunta PT-BR perdeu uma fonte no retorno limitado. Manter apenas
+como complemento experimental de navegação. Conferir fontes e direção das
+chamadas, não adotar como memória canônica, dependência central ou prova do
+harness. Cinco perguntas não autorizam superioridade geral nem skill global.
+
 Execução iniciada2026-10-20: fatia de replay de contexto Hermes pin0b8dee00
 reutilizada em opt-in, com comparador/executor e gate portátil. Não equivale
 ao loop Hermes completo nem a promoção. Estado de verificação e resultados no
@@ -12,6 +21,31 @@ referências por família, não uma fila que obrigue concluir toda a infraestrut
 antes de entregar produto. A fila executável continua única.
 
 ## 1. Objetivo
+
+### Referências de agentes persistentes — 2026-10-27
+
+A [comparação Nightly/CopilotKit/OpenMausBot](../implementation/agent-workspaces-comparison-2026-10-27.md)
+registra a nova leitura: OpenMausBot é candidato a reuso seletivo de componentes
+do núcleo aberto; CopilotKit orienta autorização/auditoria e handoffs; Nightly
+orienta sessões, filas e contexto, sem presumir licença permissiva/comercial.
+Não são três plataformas a instalar nem substitutos do Core. Confrontar cada
+componente com o reuso já existente e os aceites de conversa/memória, colaboração
+e voz; preservar proveniência, licenças, orçamento, memória e síntese nativas.
+Estudo estático não promove capacidade, altera readiness ou abre nova fila.
+
+### Direção operacional — 2026-10-25
+
+O operador autorizou implementar por reuso efetivo e pesquisar alternativas atuais
+além da biblioteca local. Cada lacuna deve começar com uma comparação curta entre
+reuso, adaptação e implementação própria; não pressupor que os clones já presentes
+são os melhores candidatos. Pesquisa deve levar a uma decisão e experimento útil,
+sem substituir implementação por inventário crescente.
+
+Primeira aplicação desta continuidade: adapter opt-in de ferramentas nativas com
+validação adaptada do OpenMausBot e replay Hermes existente. LiteLLM, PydanticAI e
+Pi também foram considerados; a decisão, limites e provas ficam no
+[runbook](../operations/native-tool-reuse-2026-10-25.md). Integração de código,
+aceite local e ganho real continuam estados distintos; MB236 não é promovido por esta direção.
 
 Este documento transforma o estudo tecnologico ampliado do JARVIS em uma
 ordem oficial de traducao e absorcao disciplinada.

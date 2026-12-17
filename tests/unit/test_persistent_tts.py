@@ -111,6 +111,107 @@ def test_pure_validator_accepts_nonexistent_absolute_paths(config, monkeypatch):
         "does-not-exist.wav")))
 
 
+@pytest.mark.parametrize("minimum", [True, False, -1, 1.0, "5000", None, 2**63])
+def test_invalid_host_memory_policy_is_refused_without_io(config, monkeypatch, minimum):
+    monkeypatch.setattr(tts, "_plain_path", lambda *_a, **_k: pytest.fail("Filesystem IO"))
+    with pytest.raises(ValueError, match="local_tts_config_refused"):
+        tts.validate_local_tts_config(replace(config, minimum_available_ram_bytes=minimum))
+
+
+def test_memory_policy_is_disabled_by_default_and_does_not_probe(config, monkeypatch):
+    assert config.minimum_available_ram_bytes == 0
+    monkeypatch.setattr(tts, "_available_physical_memory_bytes",
+                        lambda: pytest.fail("Disabled memory policy must not probe"))
+    tts.preflight_local_tts_config(config)
+
+
+@pytest.mark.parametrize("available", [1024, 1025])
+def test_host_memory_policy_admits_the_exact_threshold(config, monkeypatch, available):
+    monkeypatch.setattr(tts, "_available_physical_memory_bytes", lambda: available)
+    tts.preflight_local_tts_config(replace(config, minimum_available_ram_bytes=1024))
+
+
+@pytest.mark.parametrize("available", [0, 1023, True, 1024.0, None, -1, 2**63])
+def test_host_memory_policy_fails_closed_before_asset_io(config, monkeypatch, available):
+    monkeypatch.setattr(tts, "_available_physical_memory_bytes", lambda: available)
+    monkeypatch.setattr(tts, "_plain_path", lambda *_a, **_k: pytest.fail("Asset IO"))
+    with pytest.raises(ValueError, match="local_tts_preflight_refused"):
+        tts.preflight_local_tts_config(replace(config, minimum_available_ram_bytes=1024))
+
+
+def test_unavailable_memory_measurement_fails_closed(config, monkeypatch):
+    def unavailable():
+        raise OSError("Synthetic counter unavailable")
+    monkeypatch.setattr(tts, "_available_physical_memory_bytes", unavailable)
+    monkeypatch.setattr(tts, "_plain_path", lambda *_a, **_k: pytest.fail("Asset IO"))
+    with pytest.raises(ValueError, match="local_tts_preflight_refused"):
+        tts.preflight_local_tts_config(replace(config, minimum_available_ram_bytes=1024))
+
+
+def test_insufficient_memory_never_starts_tts_or_repeats_the_core(config, turn, monkeypatch):
+    monkeypatch.setattr(tts, "_available_physical_memory_bytes", lambda: 1023)
+    def forbidden(**_kwargs):
+        pytest.fail("Insufficient memory must not start a voice model")
+    result = speak(replace(config, minimum_available_ram_bytes=1024), turn, forbidden)
+    assert result.status == "refused" and result.reason == "local_tts_preflight_refused"
+    assert result.text_fallback_available is True and result.output_path is None
+    assert result.audio_evidence_mode == "not_run" and result.audit_event_recorded is True
+    port, request, final = turn
+    rows = port.core.memory_service.repository.fetch_recent_turns(
+        request.identity.surface_session_id, 2)
+    assert len(rows) == 1 and rows[0].response_text == final.text
+
+
+@pytest.mark.parametrize("succeeds", [True, False])
+def test_windows_memory_counter_uses_the_exact_native_structure(monkeypatch, succeeds):
+    import ctypes
+    from types import SimpleNamespace
+    calls = []
+    class ReadMemory:
+        def __call__(self, pointer):
+            state = pointer._obj
+            assert ctypes.sizeof(state) == state.length == 64
+            state.available = 6 * 1024**3
+            calls.append(state.length)
+            return int(succeeds)
+    read = ReadMemory()
+    def library(name, **options):
+        assert name == "kernel32" and options == {"use_last_error": True}
+        return SimpleNamespace(GlobalMemoryStatusEx=read)
+    monkeypatch.setattr(tts, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(ctypes, "WinDLL", library, raising=False)
+    if succeeds:
+        assert tts._available_physical_memory_bytes() == 6 * 1024**3
+    else:
+        with pytest.raises(OSError, match="available_memory_measurement_failed"):
+            tts._available_physical_memory_bytes()
+    assert calls == [64]
+
+
+@pytest.mark.parametrize("pages,size,expected", [(3, 4096, 12288), (0, 4096, 0),
+                                                (-1, 4096, None), (3, 0, None)])
+def test_posix_available_page_counter_is_readonly(monkeypatch, pages, size, expected):
+    from types import SimpleNamespace
+    keys = []
+    def sysconf(key):
+        keys.append(key)
+        return {"SC_AVPHYS_PAGES": pages, "SC_PAGE_SIZE": size}[key]
+    monkeypatch.setattr(tts, "os", SimpleNamespace(name="posix", sysconf=sysconf))
+    if expected is None:
+        with pytest.raises(OSError, match="available_memory_measurement_failed"):
+            tts._available_physical_memory_bytes()
+    else:
+        assert tts._available_physical_memory_bytes() == expected
+    assert keys == ["SC_AVPHYS_PAGES", "SC_PAGE_SIZE"]
+
+
+def test_unavailable_platform_counter_does_not_guess_a_memory_value(monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr(tts, "os", SimpleNamespace(name="unknown"))
+    with pytest.raises(OSError, match="available_memory_measurement_unavailable"):
+        tts._available_physical_memory_bytes()
+
+
 def test_preflight_never_creates_files(config):
     root = config.workspace_root.parent
     before = {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}

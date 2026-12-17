@@ -1,5 +1,69 @@
 # MB236 - homologacao controlada OAuth
 
+## Prova grounded após gate aprovado — 2026-10-26
+
+Operador autorizou orçamento novo8chamadas sintéticas/gpt-6.1-sol/mesma conta,
+renovar só expirada, stop-first sem retry/API paga. Standard final12852casos,
+12728passed/124skipped/zero falhas/erros,983fontes sem drift. Nenhuma mudança de
+código após o gate. Metadados confirmaram perfil/host/escopo exatos e expiração;
+um refresh explícito concluiu e preservou o vínculo. Nenhum token foi divulgado.
+
+Comparação usa seed REAL Qwen já aceito e dois clones independentes, pergunta
+PT-BR original e fontes atuais, agora com o novo protocolo Core de recall
+atribuído. SIWC/Responses normal, sem schema/geração/replay Hermes no provider.
+É tratamento composto, não ablação isolada de motor/instruções. Conta lazy após
+Core ALLOW; perfil não é identidade do operador ou concessão de ferramentas.
+
+oauth-grounded-recall-20261026-01 parou em1tentativa/1GET catálogo/1POST observado,
+0inferências aceitas. Catálogo e seleção concluíram; HTTP1.1/200, encodingidentity,
+TEchunked, sem Content-Type/CL. Guard recusou antes do corpo SSE por
+unsupported_response_encoding/session_inference_failed. Nenhum novo toolread,
+análise, recall ou reply; tarefa running, controle0chamadas. Root auditou clone
+SQL readonly, não confunde análise502 do seed com saída nova.803fontes fora do
+Markdown de fechamento e sete arquivos do seed íntegros. Tokens/custo desconhecidos.
+
+Não houve retry, relaxamento de parser, corpo presumido ou fallback pago. Saldo
+sete não autoriza nova tentativa; MB236 e memória útil seguem sem homologação.
+Sessão/catálogo válidos não provam inferência útil ou causa da omissão do header.
+Artefatos privados: grounded-recall-standard-20261026-01.result.json/freeze;
+oauth-grounded-account-20261026-check-01.json e -renew-01.json;
+oauth-grounded-recall-20261026-01/result.json, diagnostics.json e root-review.json.
+Detalhes no [runbook de memória](native-tool-reuse-2026-10-25.md).
+
+## Prova autorizada de segunda interação — 2026-10-25
+
+Operador autorizou novo teto6inferências sintéticas/gpt-6.1-sol, mesma conta,
+refresh somente expirada, stopfirst autenticação/transporte e nenhum retry/API paga.
+Um único perfil local foi encontrado com escopo do plano e sessão expirada.
+Um refresh explícito concluiu, preservando o perfil e deixando a sessão válida;
+nenhum token, ID de pessoa ou header de autenticação foi registrado.
+
+Prova híbrida declarada: seed REAL Qwen previamente aceito, duas cópias isoladas,
+mesmo agente/grupo e novas tarefas, com binding do host explicitamente trocado
+para GPT. Alias de modelo não é identidade do provedor nem autorização.
+Modelo/perfil não são selecionados por relatório ou mensagem. Acesso à conta
+continuou lazy, apenas no primeiro infer permitido pelo Core.
+
+oauth-seeded-followup-20261025-01 encerrou após1tentativa/1GET de catálogo e1POST
+observado/0inferências aceitas. Catálogo e seleção completaram, mas a resposta
+HTTP1.1/200 tinha headers parseáveis, TEchunked e encodingidentity, SEM Content-Type.
+O guard recusou antes do corpo SSE: unsupported_response_encoding, normalizado
+em session_inference_failed. Isso não comprova resposta completa, acesso efetivo
+ao modelo, corpo válido ou origem da omissão. Nenhum controle ou segunda tentativa;
+as cinco chamadas não usadas não autorizam retry.
+
+Auditoria independente read-only:23fontes/helpers e7arquivos do seed iguais,
+linhas originais preservadas nos clones; request atual tinha histórico577chars
+exato, query sem marcador e modelo gpt-6.1-sol. Um novo model_requested, zero
+leituras/dispatch; tarefa running sem reply e fallback canônico sem análise gerada.
+Wrapper injected_transport e underlying live declarados separadamente; telemetria
+conta POST observado, não autentica pesos. Tokens/custo desconhecidos, não zero.
+
+Conexão OAuth/renovação/catálogo têm evidência recente; inferência útil e MB236
+continuam bloqueados. Não foi alterado o parser ou consumido corpo sem contrato.
+Estudo de compatibilidade HTTP/SSE e outros provedores no
+[levantamento atualizado](provider-options-2026-10-17.md).
+
 Atualizacao2026-10-18: nova prova autorizada mesma conta/gpt-6.1-sol/ate6 chamadas
 sinteticas, refresh somente expirado. Um refresh concluiu/vinculo preservado;
 catalogo/selecao passaram, unica inferencia recebeu HTTP200/CTausente/TEchunked

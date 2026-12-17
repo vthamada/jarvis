@@ -1,151 +1,22 @@
 # Implementation Master Map
 
-Execução atual 2026-10-20: replay textual Hermes pin0b8dee00 reutilizado opt-in,
-baseline/candidata no mesmo Core e comparador com memória/restart/controle.
-Gate portátil com temporários isolados/JUnit, sem checks relaxados; validação
-global aprovada11904passed/124skips/0falhas. Piloto real6tentativas: ambos
-fecharam loop/2fontes, mas falharam preferência/layout seed; memória/controle
-não executados. Sem vantagem demonstrada ou promoção macro/MB236. Próximo foco:
-intenção/formato, resposta Core legível e depois memória. Evidência e limites:
-[experimento Hermes](../operations/hermes-context-comparison-2026-10-20.md).
+> Leitura documental organizada em 2026-10-27. Escopo e estados do corpo foram preservados; nenhuma capability foi promovida.
 
-Direção de seleção atualizada em 2026-10-20: composição seletiva orientada a
-tarefas, incluindo reuso real de código, sem promoção implícita. Norte e
-alternativas no [Technology Absorption Order](../architecture/technology-absorption-order.md);
-próximo experimento na [fila única](execution-backlog.md). O Documento-Mestre
-continua canônico; os estados de produto e MB236 não mudaram por esta decisão.
+## Leitura atual
 
-Atual2026-10-20: schemas locais opt-in por progresso implementados, default-off,
-sem alterar Core/parser/limites.376 focados e standard Windows11712 passed/
-124 skipped/zero falhas/errors;20 hashes Python e inventario sem drift no gate.
-Cinco ensaios Qwen somam14tentativas/12respostas: ultimo fechou1comparacao de
-duas fontes, mas segundo turno com historico e fontes novas estourou120s na
-finalizacao. Controle real nao executado; memoria util ainda nao comprovada.
-Latencia permanece lacuna, sem causalidade demonstrada. Sem retry/warmup/OAuth/
-API paga ou promocao macro/MB236. Nenhuma inferencia em curso. Runbook:
-docs/operations/structured-local-conversation-2026-10-20.md.
-Estudo aditivo ai-memory pin5519b89c: util para FTS/RRF/context packing/handoffs,
-nao substituto do canonico. Sem instalar/executar/integrar. Plano experimental:
-docs/implementation/ai-memory-assessment-2026-10-20.md.
-Registros abaixo sao historicos.
+- [Fila executável única](execution-backlog.md) e [estado tático](../../HANDOFF.md).
+- [Readiness de produto](../operations/product-readiness-report.md): estrutura/testes não equivalem a utilidade com modelo real.
+- [Agentes e grupos](persistent-agents-and-groups-plan-2026-10-24.md) e [comparação de referências](agent-workspaces-comparison-2026-10-27.md).
+- [Cronologia anterior preservada](../archive/implementation/planning-map-chronologies-2026-10-27.md): notas datadas, contagens e decisões da abertura original.
 
-2026-10-20 F01/F13: importacao opt-in de Evidence REA JavaScript estatico via
-projecao bounded e source-review/Core/memoria; nao executor nem digest/origem
-verificados. F01 ganha phase_observer default-off no transporte/provider local;
-257 testes REA/source-review e327 inferencia/HTTP passaram. Standard terminou
-exit1/11689 coletados/duas falhas;66 testes dos dois arquivos passaram na repeticao
-sem mudancas. Causa inconclusiva; WIP in_progress, sem novo standard verde.
-Fork00a055be/6.7.0 compiladooffline apos dependencia Debian recusada;2analises
-REA reais/Core/SQLite/restart com DEFER nativo, nao dispatch governado.
-OpenMausBot1db45cab
-analisado, referencia para F05/F06/F09/F10 sem copiar codigo/cerebro/enterprise.
-Sem nova inferencia, promocao macro ou desbloqueio MB236. Runbook:
-docs/operations/rea-static-evidence-and-local-phase-timing.md.
-Notas anteriores abaixo sao historicas.
+Este mapa mantém seu papel próprio; não substitui o Documento-Mestre, o
+HANDOFF ou a fila micro. Os recortes e números datados no corpo pertencem às
+suas revisões históricas; consultar os documentos acima para a continuidade.
 
-Pedido adicional Harness2 pin1cfe254e estudado: laboratorio para F04/T02 e
-OperatorLearningLoop existente, sem instalar/executar/promover. Comparar contra
-baseline elegivel; nao copiar sandboxoff/redeampla/politicaseditaveis. Estudo:
-docs/implementation/harness2-assessment-2026-10-20.md.
+A organização remove repetição da entrada de leitura, não evidências,
+decisões, itens do backlog ou a distinção entre estudo e implementação.
 
-2026-10-18 continuidade F01/F02/F03: guidance explicito de continuacao/finalizacao
-e IDs sem colisao, mantendo limites/recusas/policy.157unit/75Core/175CLI-HTTP
-passaram; final171focados e standard novo11421 passed/124 skipped/zero falhas.
-Novo piloto Qwen max9 parou na4a tentativa
-por timeout,3 concluidas/3reads, sem segundo turno/controle. Complemento offline
-por fase/ID sem sugestao contraditoria implementado depois, sem nova inferencia.
-Memoria real nao demonstrada;5novas e2antigas chamadas nao usadas.
-WIP1 mantido, sem Web/voz/efeitos novos. Runbook:
-docs/operations/tool-loop-continuation-and-memory-2026-10-18.md.
-
-2026-10-18 F01/F02/F03: historico canonico opt-in nas CLIs de tool-loop,
-mesmo sujeito/sessao/limites/fences e sem anexos. F04 separa fontes do intent
-pela seam reviewed limitada, sem resolver envelopegrader ou promover missoes.
-128focados/389regressao passaram; standard Windows11390 passed/124 skipped,
-zero falhas/errors,14 hashes Python preservados. Prova gpt-6.1-sol
-autorizada apos um refresh expirado da mesma conta parou na primeira inferencia
-HTTP200/CTausente/TEchunked, sem tools/retry. MB236 blocked; nada de modelo real
-homologado/Webtools/vozfluida. Qwen3:4b-instruct instalado com autorizacao;
-piloto apos gate concluiu4 inferencias/3 leituras, mas recusou reused_call_id
-sem analise aceita ou segundo turno. Sem retry;2 chamadas nao usadas e modelo
-descarregado. Investigar continuacao/budget/finalizacao mantendo guardas;
-nao e causa comprovada ou aceite de conversa util/memoria real.
-Runbook: docs/operations/canonical-history-conversation-pilot-2026-10-18.md.
-
-2026-10-17, F01/F04: campanha opt-in de25 missoes publicas sinteticas e grader
-independente implementados, V1 preservado. Baseline sem produto aceito aponta
-gap de adapter/roteamento; piloto gpt-6.1-sol parou por sessao expirada sem
-renovar. Sem promocao macro ou desbloqueio MB236. Resultados/limites/gate em
-docs/operations/harness-mission-campaign.md.
-
-2026-10-17, F05: retomada duravel nativa assist-only validada localmente. Input no
-ledger existente, transferencia somente pre-dispatch e recuperacao de final
-canonica por recibo sem nova chamada Core; started incerto nao e repetido.
-Cancel/pausa sticky e reserva global intactos. Nao retoma passos de modelo/
-ferramenta nem efeitos externos; F05 foundation/MB236 blocked preservados.
-Regressao612/6skips e smoke CLI passaram. Standard Windows exit0:10131 passed,
-121 skipped/zero falhas/errors;12 hashes preservados. Runbook:
-docs/operations/durable-native-task-resume.md. Notas abaixo historicas.
-
-2026-10-16: primeiro loop nativo opt-in modelo/Core/ferramenta/observacao/
-continuacao implementado para relatorios locais do host. Politica por chamada
-exata, reader seguro, limites e sintese/memoria soberanas; validacao local e
-gate standard aprovados. Sem homologar modelo, executor geral ou retomada duravel.
-MB236 blocked/ultimo MB235 preservados. Runbook: docs/operations/model-tool-loop-core.md.
-
-2026-10-14: F02 deadline readonly inclui VM/lock SQLite; F05/F11 compoe ledger
-existente com quatro fixtures Docker fixas, no-replay/CAS/fencing e nenhuma
-prova historica promovida. Focados e4 fisicos passaram, cleanup/restart
-verificados. Novo standard exit0/9803 casos:9684 passed/119 skipped/zero falhas,
-13 hashes preservados; primeiro8falhas MCP e ajustes de harness documentados.
-CLI extra recusada/outro job diagnostico passou, confiabilidade inconclusiva;
-dois timeouts subprocess anteriores
-documentados com causa nao comprovada/budgets intactos. MB236 blocked/ultimo
-MB235 e estados macro iguais. Runbook:
-docs/operations/memory-deadline-and-code-fixture-jobs.md.
-
-2026-10-13: F02 revisao readonly de retencao/F03 comparacao de trechos locais
-e F11 quatro fixtures fixas em Linux real entregues; nao retencao executada,
-verdade de fontes ou engine Code generico. Baterias focadas/fisicas passaram,
-standard Windows exit0/9701 casos:9586 passed/115 skipped/zero falhas.
-MB236 blocked/ultimo MB235 e estados macro iguais;15 hashes preservados.
-Runbook: docs/operations/local-retention-source-comparison-and-code-fixture.md.
-
-2026-10-13: F05/F06 ganham consulta manual de estados de jobs pela Web local
-pareada, scope readonly do host e sem executor. Gate standard Windows aprovado;
-nenhuma promocao ou fechamento macro. MB236 blocked/ultimo MB235 preservados.
-Detalhes: docs/operations/local-job-activity-web.md; notas anteriores historicas.
-
-Atualizacao 2026-10-12, sondagem limitada autorizada: MB236 permanece blocked.
-Sessao expirada renovada uma vez, mesma conta/modelo/pergunta; unico POST200
-sem CT, TE chunked. Uma leitura diagnostica416/4096 bytes teve prefixo SSE
-aparente nao validado, sem corpo bruto persistido/aceito ou guard relaxado.
-Export readonly: unico turno/final nativa2635/21 eventos, ALLOW/rejected/analysis0.
-Prova browser desta tentativa falhou e nao foi repetida; instancia encerrada.
-Origem exata nao comprovada; nao homologa modelo. F05 atividade readonly,
-F13 piloto MCP/relatorio Core e T03 fixtures/runner Linux validados localmente.
-Standard Windows9303 passed/111 skipped e Linux9185 passed/239 skipped/zero
-falhas. Contagens derivadas dos marcadores -qq; scopes/skips nao promovem produto.
-Ultimo MB integrado MB235/MB236 blocked; pacotes conforme execution-backlog.md.
-Runbook: docs/operations/parallel-wave-readiness-activity-and-linux.md.
-Notas anteriores abaixo sao historicas; estado OAuth atual no runbook.
-
-Estado vigente apos diagnostico de parsing/enquadramento - 2026-10-12:
-MB236 blocked para aceite real; gate standard9111 passed/111 skipped/zero falhas.
-Nova tentativa unica gpt-6-astra: HTTP1.1/200, headers presentes/parser sem
-defeitos detectados, Content-Type ausente/Transfer-Encoding chunked declarados.
-Recusa antes do corpo/SSE; final nativa2635 exata a Memory/export/GET/reload.
-Zero refresh/reenvio/fallback, stores retidos. Nao prova corpo valido nem origem
-da omissao. Proximo recorte: investigar origem da resposta sem declaracao SSE;
-nao relaxar parser e nao reenviar sem novo consentimento. Ultimo validado MB235,
-F01/F06 partial/modelo/qualidade nao aceitos. Detalhes no runbook
-real-oauth-acceptance.md; notas anteriores abaixo sao historicas.
-
-
-Status: active implementation planning map
-Date: 2026-10-02 (baseline MB-217; product-gap audit)
-Owner: governed execution backlog
-Sovereign source: `documento_mestre_jarvis.md`
+---
 
 ## 1. Purpose
 

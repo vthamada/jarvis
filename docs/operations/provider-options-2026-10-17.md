@@ -1,5 +1,107 @@
 # Opcoes de provedores de IA: auditoria e proposta de integracao
 
+## Atualização operacional — 2026-10-29
+
+Gate final aprovado:12989passed/124skipped,998fontes sem drift. Não resolve
+o transporte OAuth: após refresh único da sessão expirada com autorização,
+catálogo/seleção gpt-6.1-sol passaram; primeiro POST de nova campanha retornou200
+sem Content-Type e foi recusado antes SSE.1/8tentativa,0saídas aceitas,memória0,
+sem retry/API paga; saldo encerrado. Nenhum veredito sobre qualidade do GPT.
+GET sem conta recebeu401/JSON normal; não determina causa da omissão no POST.
+Endpoint oficial permanece confirmado; nenhum header/endpoint/TLS foi relaxado.
+Evidência e limites no [runbook](native-tool-reuse-2026-10-25.md).
+
+## Estado verificado no código — 2026-10-25
+
+Esta atualização substitui as afirmações de ausência operacional do levantamento
+histórico abaixo. A auditoria inicial leu código e fontes oficiais, sem consultar
+contas. Depois houve autorização específica para a prova OAuth descrita abaixo;
+nenhum token/chave foi exposto. Isso não equivale a inferência útil homologada.
+
+| Caminho | Implementado | Evidência real / pendência |
+| --- | --- | --- |
+| ChatGPT/SIWC OAuth | PKCE, perfil privado, catálogo, refresh explícito, Responses/SSE, Core | Em25/10, perfil único/expirado renovado uma vez com autorização; catálogo/seleção passaram. Primeiro POST200 sem Content-Type foi recusado, sem retry; inferência útil e MB236 continuam bloqueados. |
+| OpenAI API key | Contratos/parser parcialmente reutilizáveis | Falta transporte/perfil operacional próprio; não disfarçar API paga de SIWC. |
+| Ollama | Transporte Chat Completions loopback, protocolo JSON, CLI e binding por agente | Qwen respondeu a chamadas reais; formato/prazo e memória útil seguem pendentes. |
+| LM Studio | Protocolo local potencialmente compatível | Sem prova real; autenticação opcional exige header ainda não suportado. |
+| Groq / OpenRouter | Estudos, protocolo textual parcialmente reutilizável | Falta transporte HTTPS autenticado e perfil/aceite reais. |
+| OmniRoute | Referência de gateway | Não integrado; chave da instância, rota efetiva e transformações precisam ser auditadas. |
+
+Em29/10 a CLI local ganhou --binding-protocol REF=MODE por alias de modelo:
+structured_json/native_tools/hermes_replay; omitidos herdam modo global.
+Matriz inteira recusa incompatibilidades antes de efeitos. Ver [operação](persistent-agents-and-groups.md).
+Peers roteirizados testados; sem nova inferência real, autodetecção ou transporte
+remoto autenticado. Nenhuma conta/default foi alterado.
+
+Registry Python por agente aceita ports/configurações diferentes; CLI de colaboração
+hoje constrói apenas bindings locais. Em28/10 passou a aceitar destinos por alias
+com `--binding-endpoint REF=URL`, mantendo `--endpoint` como fallback e relatórios
+comuns por invocação. Matriz completa permite omitir o fallback; alias desconhecido,
+duplicado ou URL inválida recusa antes de Core/rede/SQLite. Dois peers HTTP
+roteirizados/modelos distintos/restart foram testados; não é prova de modelos
+reais nem transporte HTTPS autenticado. Web usa perfil SIWC no startup, sem seletor multiprovedor, credenciais
+no navegador ou grupos ligados a esses bindings. Consumir SSE no adapter não
+significa transmitir tokens ou fala incremental à interface.
+
+SIWC distingue identidade de permissão para usar o plano ChatGPT. Catálogo não
+prova entitlement: a conclusão de uma inferência verifica acesso naquela chamada.
+Não é preciso importar tokens do Codex. [SIWC oficial](https://developers.openai.com/siwc/quickstart),
+[app-server e catálogo](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server).
+
+OpenRouter também oferece OAuth/PKCE, que emite uma chave própria ligada à conta
+e aos créditos OpenRouter; não utiliza a assinatura ChatGPT.
+[OAuth OpenRouter](https://openrouter.ai/docs/guides/overview/auth/oauth).
+Groq exige chave própria e tem compatibilidade parcial.
+[Groq](https://console.groq.com/docs/openai).
+Ollama local pode encaminhar modelos cloud; loopback não prova pesos/privacidade.
+[Ollama](https://docs.ollama.com/api/openai-compatibility).
+
+Sequência recomendada, ainda não implementada: binding SIWC lazy por agente
+reutilizando carregamento existente; depois um transporte HTTPS autenticado
+limitado para um provedor, sem fallback silencioso e sem ferramentas do servidor.
+Expor apenas IDs de perfis no frontend após teste de duas interações, restart e
+controle sem histórico. Autorização de análise não inclui criar chave, renovar
+sessão ou fazer chamadas pagas. Esta rodada prioriza o aceite local Qwen.
+
+### OAuth real e compatibilidade SSE — resultado de 25/10
+
+A autorização posterior permitiu até6inferências com mesma conta/gpt-6.1-sol,
+renovar somente expirada e parar na primeira falha. Um refresh preservou o perfil;
+o catálogo e a seleção passaram. O primeiro POST retornou200 sem Content-Type,
+com headers parseáveis, chunked e identity; o transporte recusou antes de ler SSE.
+Nenhum retry, corpo aceito, controle, segundo refresh ou API paga. Saldo5fechado.
+Isso confirma conexão/renovação/catálogo, não acesso efetivo ou qualidade do modelo.
+Histórico577chars chegou ao port;23hashes de fontes/helpers e7do seed conferiram.
+[Evidência e limites](real-oauth-acceptance.md).
+
+O bloqueio local está no guard de MIME do transporte, não demonstra corpo inválido
+nem causa remota. A RFC permite examinar conteúdo quando MIME falta e alerta para
+riscos de classificação incorreta; já o algoritmo de navegador EventSource exige
+text/event-stream. Nosso cliente nativo adotou uma política estrita própria.
+[RFC9110 §8.3](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.3),
+[EventSource](https://html.spec.whatwg.org/multipage/server-sent-events.html#processing-model).
+A documentação OpenAI exige tratar eventos tipados e conclusão, não fornece uma
+garantia de compatibilidade SIWC com MIME ausente.
+[Streaming](https://developers.openai.com/api/docs/guides/streaming-responses),
+[SIWC/inferência](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference).
+
+Proposta de engenharia, ainda não implementada: primeiro fixtures offline de SSE válido
+sem MIME versus HTML/JSON/erro, EOF prematuro, terminal ambíguo, modelo/id divergentes
+e limites. Depois, somente por decisão/autorização separada, leitor privado de
+quarentena cujo único desvio experimental seja MIME ausente; MIME explicitamente
+errado permanece recusado. Preservar host/TLS, sem redirects/proxy/refresh/retry/
+fallback; bytes/tempo/eventos limitados, schema/modelo/id/completed/fechamento
+inteiros e nenhuma publicação ou aceitação por200. O padrão continua estrito.
+O experimento descobriria o corpo; não provaria quem suprimiu o header. Não usar
+as cinco chamadas fechadas. Outra alternativa é um transporte API autenticado
+separado, com credencial, consentimento, cobrança e testes próprios.
+
+Não há pacote openai na .venv nem SDK declarado no package.json. O transporte
+httpx disponível não comprova comportamento do SDK OpenAI; não houve instalação
+ou suposição de que o SDK aceitaria essa resposta. Nenhum guard foi removido.
+
+## Levantamento histórico — 2026-10-17/18
+
 Atualizacao18/10: adapter textual ChatCompletions e transporte HTTP loopback
 foram implementados em isolamento e atravessaram Core com motor scripted.
 Nao estao selecionaveis nos perfis Web/CLI nem foram provados com modelo real.

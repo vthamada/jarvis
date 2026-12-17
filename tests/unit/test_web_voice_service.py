@@ -9,11 +9,18 @@ from threading import Event
 from time import monotonic
 
 import pytest
+from synthesis_engine.generative_analysis import _literal
 
-from apps.jarvis_api.contracts import ANALYSIS_SCHEMA, LocalWebRejected, SessionIdentity
+from apps.jarvis_api.contracts import (
+    ANALYSIS_SCHEMA,
+    CONVERSATION_SCHEMA,
+    LocalWebRejected,
+    SessionIdentity,
+)
 from apps.jarvis_api.voice_profile import LocalAsrConfig, LocalVoiceProfile
 from apps.jarvis_api.voice_service import LocalVoiceService
 from apps.jarvis_console.persistent_tts import LocalFinalTtsConfig
+from shared.reviewed_knowledge import GENERATIVE_ANALYSIS_MARKER
 
 IDENTITY = SessionIdentity(
     "session://web-live/" + "a" * 32,
@@ -381,6 +388,113 @@ def test_exact_core_final_is_spoken_once_and_audited_without_content(voice_facto
         assert "response_text" not in metadata and "audio" not in metadata
     repeated = service.start_speech(IDENTITY, TICKET, consent=True)
     assert repeated == completed and calls == [FINAL] and len(analysis.events) == 2
+
+
+def native_voice_envelope(*, text="Os relatórios são complementares, não equivalentes.",
+                          recall=None, evidence="live", prefix=FINAL):
+    if recall is None:
+        recall = 'Você declarou anteriormente: "cobalto-luar-738"'
+    lines = ["Analysis: " + _literal(text),
+             'Selected report: "documentation"', 'Observed quote: "13 reviewed items"',
+             'Selected report: "observability"', 'Observed quote: "p95 170ms"',
+             "Conversation recall: " + _literal(recall)]
+    envelope = Analysis().result
+    envelope["schema_version"] = CONVERSATION_SCHEMA
+    envelope["result"].update({
+        "response_text": prefix + "\n\n" + GENERATIVE_ANALYSIS_MARKER + "\n".join(lines),
+        "conversation_status": "completed", "conversation_error_code": None,
+        "conversation_evidence_mode": evidence, "conversation_observation_count": 2,
+        "conversation_analysis_characters": len(text),
+        "conversation_recall_characters": len(recall),
+    })
+    return envelope
+
+
+@pytest.mark.parametrize("evidence", ["live", "injected_transport"])
+def test_native_speech_reads_validated_human_analysis_and_attributed_memory_once(
+        voice_factory, evidence):
+    analysis, calls = Analysis(), []
+    analysis.result = native_voice_envelope(evidence=evidence)
+    original = deepcopy(analysis.result)
+    service, _ = voice_factory(analysis=analysis, synthesizer=lambda text, _cancelled: (
+        calls.append(text) or pcm_wav()))
+    job = service.start_speech(IDENTITY, TICKET, consent=True)
+    assert finish(service, job)["audio_available"] is True
+    assert calls == ["Os relatórios são complementares, não equivalentes.\n\n"
+                     "Você declarou anteriormente: “cobalto-luar-738”"]
+    assert analysis.result == original
+    assert service.start_speech(IDENTITY, TICKET, consent=True)["job_id"] == job["job_id"]
+    assert len(calls) == 1 and len(analysis.events) == 2
+    assert all("response_text" not in event[3] and "cobalto" not in repr(event[3])
+               for event in analysis.events)
+
+
+def test_native_speech_preserves_analysis_limitations_and_no_history_answer(voice_factory):
+    analysis, calls = Analysis(), []
+    text = "Sem série histórica, não posso afirmar melhora. Não autorizei ações."
+    recall = "Não identifiquei uma declaração sua para responder a essa parte; não sei."
+    analysis.result = native_voice_envelope(text=text, recall=recall)
+    service, _ = voice_factory(analysis=analysis, synthesizer=lambda text, _cancelled: (
+        calls.append(text) or pcm_wav()))
+    assert finish(service, service.start_speech(IDENTITY, TICKET, consent=True))["audio_available"]
+    assert calls == [text + "\n\n" + recall]
+
+
+@pytest.mark.parametrize("change", [
+    {"conversation_analysis_characters": 1}, {"conversation_recall_characters": True},
+    {"conversation_status": "not_completed"}, {"conversation_error_code": "failed"},
+    {"conversation_evidence_mode": "fixture"}, {"conversation_observation_count": 1},
+    {"generative_status": "completed"}, {"intent": "operational"}, {"extra": "field"},
+])
+def test_inconsistent_native_narration_falls_back_to_exact_canonical_final(voice_factory, change):
+    analysis, calls = Analysis(), []
+    analysis.result = native_voice_envelope()
+    analysis.result["result"].update(change)
+    final = analysis.result["result"]["response_text"]
+    service, _ = voice_factory(analysis=analysis, synthesizer=lambda text, _cancelled: (
+        calls.append(text) or pcm_wav()))
+    assert finish(service, service.start_speech(IDENTITY, TICKET, consent=True))["audio_available"]
+    assert calls == [final]
+
+
+@pytest.mark.parametrize("mutation", ["trailing", "wrong_literal", "wrong_recall", "legacy"])
+def test_native_narration_refuses_ambiguous_rendering_without_repair(voice_factory, mutation):
+    analysis, calls = Analysis(), []
+    analysis.result = native_voice_envelope()
+    result = analysis.result["result"]
+    if mutation == "trailing":
+        result["response_text"] += "\nextra"
+    elif mutation == "wrong_literal":
+        result["response_text"] = result["response_text"].replace("\\u00f3", "ó")
+    elif mutation == "wrong_recall":
+        analysis.result = native_voice_envelope(recall="Lembrança sem atribuição verificável.")
+    else:
+        analysis.result["schema_version"] = ANALYSIS_SCHEMA
+    final = analysis.result["result"]["response_text"]
+    service, _ = voice_factory(analysis=analysis, synthesizer=lambda text, _cancelled: (
+        calls.append(text) or pcm_wav()))
+    assert finish(service, service.start_speech(IDENTITY, TICKET, consent=True))["audio_available"]
+    assert calls == [final]
+
+
+@pytest.mark.parametrize("decision", ["block", "defer_for_validation", "allow_with_conditions"])
+def test_native_voice_never_hides_a_nonallow_decision_behind_projection(voice_factory, decision):
+    analysis, calls = Analysis(), []
+    analysis.result = native_voice_envelope()
+    analysis.result["result"]["governance_decision"] = decision
+    service, _ = voice_factory(analysis=analysis, synthesizer=lambda *_args: calls.append(True))
+    rejected(lambda: service.start_speech(IDENTITY, TICKET, consent=True), "voice_ticket_refused")
+    assert not calls and not analysis.events
+
+
+def test_native_narration_does_not_truncate_to_speech_limit(voice_factory):
+    analysis, calls = Analysis(), []
+    analysis.result = native_voice_envelope(text="a" * 4000, recall=(
+        'Você declarou anteriormente: "' + "b" * 1024 + '"'))
+    service, _ = voice_factory(analysis=analysis, synthesizer=lambda text, _cancelled: (
+        calls.append(text) or pcm_wav()))
+    assert finish(service, service.start_speech(IDENTITY, TICKET, consent=True))["audio_available"]
+    assert calls == ["a" * 4000 + "\n\nVocê declarou anteriormente: “" + "b" * 1024 + "”"]
 
 
 @pytest.mark.parametrize("change", [

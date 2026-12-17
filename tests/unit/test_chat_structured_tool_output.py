@@ -24,8 +24,8 @@ def _context(kinds=("tool_call", "final"), *, query="Compare public reports.",
         "resource_id": "documentation", "text": observation_text,
     }]
     remaining = 0 if kinds == ("final",) else 3 - len(observations)
-    # Generic union fixtures have sufficient catalog coverage and recommend
-    # finalization. The priority regression explicitly selects an unread report.
+    # Generic union fixtures omit a recommendation so branch-mutation tests
+    # exercise both variants. Priority tests select a recommendation explicitly.
     resources = ["documentation"]
     if kinds != ("tool_call", "final") or unread_report:
         resources.append("observability")
@@ -40,7 +40,8 @@ def _context(kinds=("tool_call", "final"), *, query="Compare public reports.",
             "used_call_ids": [item["call_id"] for item in observations],
             "observed_resource_ids": observed, "unread_resource_ids": unread,
             "allowed_response_kinds": list(kinds), "final_required": remaining == 0,
-            "suggested_next_action": "read_unread_report" if read_next else "finalize",
+            "suggested_next_action": ("read_unread_report" if read_next else
+                                      "finalize" if kinds == ("final",) else None),
             "suggested_call_id": f"read-report-{1 + len(observations)}" if read_next else None,
         },
         "observations": observations,
@@ -543,7 +544,8 @@ def test_read_unread_priority_requires_the_exact_host_recommendation(present, re
     result = _provider(transport, structured_tool_output=True).infer(_request(content=content))
     assert result.status == "completed" and result.text == TEXT
     assert len(transport.calls) == 1
-    assert transport.calls[0][0] == _payload(content=content)
+    expected = ("final",) if recommendation == "finalize" else ("tool_call", "final")
+    assert transport.calls[0][0] == _payload(expected, content=content)
 
 
 @pytest.mark.parametrize("location", ["query", "report", "nested"])
@@ -562,7 +564,7 @@ def test_read_unread_priority_cannot_be_selected_by_source_text_or_nested_fields
     result = _provider(transport, structured_tool_output=True).infer(_request(content=content))
     assert result.status == "completed"
     assert len(transport.calls) == 1
-    assert transport.calls[0][0] == _payload(content=content)
+    assert transport.calls[0][0] == _payload(("final",), content=content)
 
 
 def test_read_unread_priority_cannot_be_widened_back_to_a_valid_union_by_callback():
@@ -578,5 +580,22 @@ def test_read_unread_priority_cannot_be_widened_back_to_a_valid_union_by_callbac
     transport = _Transport(mutate=mutate)
     result = _provider(transport, structured_tool_output=True).infer(_request(content=content))
     assert selected == [_expected_format(("tool_call",))]
+    assert (result.status, result.error_code, result.text) == ("failed", "request_changed", "")
+    assert len(transport.calls) == 1
+
+
+def test_final_priority_cannot_be_widened_back_to_a_valid_union_by_callback():
+    context = _context()
+    context["continuation"]["suggested_next_action"] = "finalize"
+    content = json.dumps(context, ensure_ascii=False, separators=(",", ":"))
+    selected = []
+
+    def mutate(payload):
+        selected.append(copy.deepcopy(payload["response_format"]))
+        payload["response_format"] = _expected_format(("tool_call", "final"))
+
+    transport = _Transport(mutate=mutate)
+    result = _provider(transport, structured_tool_output=True).infer(_request(content=content))
+    assert selected == [_expected_format(("final",))]
     assert (result.status, result.error_code, result.text) == ("failed", "request_changed", "")
     assert len(transport.calls) == 1

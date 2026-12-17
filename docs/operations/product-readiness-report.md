@@ -1,5 +1,20 @@
 # Inventário atual de prontidão do produto
 
+Continuidade: binding de modelo/papel, encaminhamento canônico dirigido e memória
+opt-in por agente/grupo implementados na CLI e verificados localmente. Correções
+de geração/projeção passaram315focados e standard12263passed/124skipped/zero falhas
+em25/10,35hashes preservados. Segunda interação Qwen concluiu, mas negou marcador
+presente e contradisse fontes; Root rejeitou. OAuth renovou/catálogo passou, mas
+primeiro POST200 sem MIME foi recusado. Não há recall útil real homologado. Estados
+macro preservados; evidência desta extensão no runbook de agentes/grupos.
+
+Recorte2026-10-24: fundação persistente opt-in de perfis/grupos/delegações na CLI
+e orientação de intenção/formato no loop. Integração312passed; standard12005passed/
+124skipped/0falhas. Piloto Qwen separado6tentativas: ambos finalizaram loop/2fontes,
+mas falharam preferência/layout; memória/controle não executados. Sem promoção
+macro, personalização LLM, memória entre tarefas ou grupos Web aceitos.
+Plano na fila única e [operação/limites](persistent-agents-and-groups.md).
+
 Recorte atual2026-10-20: --hermes-context default-off e executor comparativo
 implementados, sem mudar estados macro. Replay de contexto reutilizado não é
 loop Hermes completo, segundo store ou promoção de qualidade. Gate global

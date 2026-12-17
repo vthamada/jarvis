@@ -1,5 +1,34 @@
 # MB235 - conversa Web local compacta
 
+## Atualização de continuidade — 2026-11-15
+
+Para histórico navegável e retomada após reiniciar, há agora o opt-in separado
+[conversas persistentes](durable-local-conversations.md). O modo efêmero descrito
+abaixo continua com os mesmos prazos e sem importar históricos automaticamente.
+
+Ao recarregar ou retornar via BFCache, o app verifica a sessão e recupera
+automaticamente apenas o último ticket válido, com GET /api/session e GET
+/api/results/ticket. Não envia pergunta, cria ticket, consome modelo ou reproduz
+fala. Não reutiliza consentimento. Espera automática limitada a30s e cancelável;
+Consultar resultado continua disponível para a consulta manual do mesmo ticket.
+O método initialize legado não faz essa recuperação automática.
+
+Sessão900s e ticket120s permanecem inalterados. Ticket ausente, issued, falho,
+expirado ou de outra sessão nunca é reenviado. Stop/pagehide/desconexão invalidam
+respostas atrasadas; retorno BFCache revalida sessão/ticket e a projeção. A final
+canônica fica integral, com detalhes técnicos recolhidos só após validação.
+Microfone, fala automática e browser storage não são acionados pela retomada.
+
+Isso não é histórico navegável nem recuperação após restart do servidor: somente
+o último par ainda consultável reaparece. Todos os registros persistidos do Core
+permanecem intactos. Web1.548 Node pass e browser fixture02 Chrome157 desktop/
+mobile comprovam reload sem POST/inferência e expiração sem renovação; cinco
+turnos simulados, zero modelo real/conta/API paga. Standard fresco passou:
+13.813 aprovados/124 pulados, zero falhas/erros;1.063 fontes/9 inputs privados
+sem drift durante a execução. Evidências: web-restore-fixture-20261115-02 e
+web-restore-standard-20261115-01 na raiz privada de visualizações deste chat.
+O estado histórico MB235 abaixo não descreve sozinho as implementações atuais.
+
 Estado 2026-10-06: MB235 done local; 45 testes Node novos (33 DOM e
 12 layout), Web completa1053 e bateria Python focada121 passaram. Browser
 Chrome headless proprio e export canonico aprovados; gate standard global

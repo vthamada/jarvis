@@ -186,6 +186,101 @@ test("reload initializes last_ticket but only explicit recover polls result", as
       assert.ok(calls.every((call) => call.method === "GET"));
     });
 });
+test("session restoration reads the last completed ticket atomically, without POST or intermediate ready", async () => {
+  await run([response(session({ last_ticket: ticket })), response(envelope())], async ({ client, calls, states }) => {
+    const state = await client.restoreSession();
+    assert.equal(state.status, "completed"); assert.deepEqual(state.result, result());
+    assert.deepEqual(calls.map(({ url, method }) => [url, method]),
+      [["/api/session", "GET"], ["/api/results/" + ticket, "GET"]]);
+    assert.deepEqual(states.map(({ status }) => status), ["connecting", "waiting", "completed"]);
+    assert.equal(calls[1].headers["X-Jarvis-CSRF"], csrf);
+  });
+});
+test("restoration with no current ticket stays ready and never looks up expired history", async () => {
+  await run([response(session())], async ({ client, calls }) => {
+    const state = await client.restoreSession();
+    assert.equal(state.status, "ready"); assert.equal(state.ticket, null); assert.equal(state.result, null);
+    assert.equal(calls.length, 1);
+  });
+});
+test("restoration polls an existing running job and blocks duplicate restoration/submission", async () => {
+  const gate = deferred();
+  await run([response(session({ last_ticket: ticket })), () => gate.promise, response(envelope())],
+    async ({ client, calls }) => {
+      const pending = client.restoreSession(); await flush();
+      assert.equal(client.getState().status, "waiting");
+      await client.restoreSession(); await client.submit(query); assert.equal(calls.length, 2);
+      gate.resolve(response(envelope("running"))); await pending;
+      assert.equal(client.getState().status, "completed"); assert.equal(calls.length, 3);
+      assert.ok(calls.every(({ method }) => method === "GET"));
+    });
+});
+for (const status of ["issued", "failed"]) test(`restoration of ${status} job never resubmits`, async () => {
+  await run([response(session({ last_ticket: ticket })), response(envelope(status))], async ({ client, calls }) => {
+    const state = await client.restoreSession();
+    assert.equal(state.status, status === "issued" ? "stopped" : "failed");
+    assert.equal(state.errorCode, "analysis_outcome_unknown"); assert.equal(state.result, null);
+    assert.equal(calls.length, 2); assert.ok(calls.every(({ method }) => method === "GET"));
+  });
+});
+for (const code of ["analysis_ticket_refused", "session_refused", "csrf_refused"]) {
+  test(`restoration refuses ${code} without reissuing a ticket`, async () => {
+    await run([response(session({ last_ticket: ticket })), response({ error_code: code }, 401)],
+      async ({ client, calls }) => {
+        const state = await client.restoreSession(); assert.equal(state.result, null);
+        assert.equal(state.errorCode, code); assert.equal(calls.length, 2);
+        if (code !== "analysis_ticket_refused") assert.equal(state.sessionRef, null);
+      });
+  });
+}
+test("an expired restored job remains a failed envelope, not a new request", async () => {
+  await run([response(session({ last_ticket: ticket })),
+    response(envelope("failed", { error_code: "analysis_expired" }))], async ({ client, calls }) => {
+    const state = await client.restoreSession(); assert.equal(state.status, "failed");
+    assert.equal(state.errorCode, "analysis_expired"); assert.equal(state.result, null);
+    assert.ok(calls.every(({ method }) => method === "GET"));
+  });
+});
+test("restoration rejects a foreign session before fetching the ticket", async () => {
+  await run([response(session()), response(session({ session_ref: "session://web-live/" + "f".repeat(32),
+    last_ticket: ticket }))], async ({ client, calls }) => {
+    await client.initialize(); const state = await client.restoreSession();
+    assert.equal(state.errorCode, "foreign_session"); assert.equal(state.ticket, null);
+    assert.equal(calls.length, 2);
+  });
+});
+test("restoration pins the first result schema and refuses a later schema switch", async () => {
+  await run([response(session({ last_ticket: ticket })), response(envelope("running")),
+    response(envelope("running", { schema_version: "jarvis-local-conversation-v1" }))], async ({ client, calls }) => {
+    const state = await client.restoreSession(); assert.equal(state.result, null);
+    assert.equal(state.errorCode, "invalid_response"); assert.equal(calls.length, 3);
+  });
+});
+for (const action of ["stop", "pagehide", "disconnect"]) {
+  test(`${action} fences a late restored result`, async () => {
+    const gate = deferred();
+    await run([response(session({ last_ticket: ticket })), () => gate.promise,
+      ...(action === "disconnect" ? [response({ status: "disconnected" })] : [])], async ({ client, calls }) => {
+      const pending = client.restoreSession(); await flush(); const lookup = calls[1];
+      if (action === "stop") client.stopWaiting();
+      else if (action === "pagehide") client.pageHide(); else await client.disconnect();
+      assert.equal(lookup.signal.aborted, true); gate.resolve(response(envelope())); await pending;
+      assert.equal(client.getState().result, null);
+      assert.equal(calls.filter(({ method }) => method === "POST").length, action === "disconnect" ? 1 : 0);
+    });
+  });
+}
+test("restoration keeps the ordinary bounded wait and never extends session lifetime", async () => {
+  const gate = deferred(); let now = 0;
+  await run([response(session({ last_ticket: ticket, expires_in_seconds: 1 })), () => gate.promise],
+    async ({ client, calls }) => {
+      const state = await client.restoreSession(); assert.equal(state.errorCode, "wait_timeout");
+      assert.equal(calls[1].signal.aborted, true);
+      now = 1000; await client.submit(query);
+      assert.equal(client.getState().errorCode, "session_expired"); assert.equal(calls.length, 2);
+      gate.resolve(response(envelope())); await flush(); assert.equal(client.getState().result, null);
+    }, { now: () => now, waitTimeoutMs: 10 });
+});
 test("foreign session on recovery discards content/ticket/context before result fetch", async () => {
   await run([...initial(), response(session({ session_ref: "session://web-live/" + "f".repeat(32), last_ticket: ticket }))],
     async ({ client, calls }) => {

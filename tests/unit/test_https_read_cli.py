@@ -84,6 +84,77 @@ def test_exact_untrusted_content_only_with_display_opt_in(monkeypatch):
     assert output["authority"] == "none" and output["untrusted_data"] is True
 
 
+def test_opt_in_html_preview_keeps_original_provenance_but_never_emits_markup(monkeypatch):
+    result = observed(
+        "<html><head><title>Plano &amp; orçamento</title><style>hidden-css</style></head>"
+        "<body><h1>Entrega <em>confirmada</em></h1><script>inert-data</script>"
+        "<template><p>template-only</p></template><p>Custos: <strong>13</strong> itens.</p>"
+        "<a href='/unused-resource'>Referência literal</a></body></html>"
+    )
+    calls = reader(monkeypatch, result)
+    output = cli.observe_document(document(), authorized=True, html_preview=True)
+    assert len(calls) == 2  # One admitted observation, no following a link.
+    assert output["content_included"] is False and "content" not in output
+    preview = output["html_preview"]
+    assert preview["title"] == "Plano & orçamento"
+    assert preview["excerpts"] == ["Entrega confirmada", "Custos: 13 itens.", "Referência literal"]
+    assert preview["source_content_sha256"] == result.content_sha256
+    assert preview["source_byte_count"] == result.byte_count
+    assert preview["source_url"] == result.source_url
+    assert preview["observed_at"] == result.observed_at
+    assert preview["authority"] == "none" and preview["untrusted_data"] is True
+    assert preview["truncated"] is False
+    assert not any(value in json.dumps(output)
+                   for value in ["template-only", "inert-data", "hidden-css", "unused-resource"])
+
+
+def test_html_preview_is_bounded_and_declares_excerpt_not_exact_quote(monkeypatch):
+    result = observed("<title>" + "á" * 1024 + "</title>" + "<p>" + "x" * 8192
+                      + "</p>" + "<p>parágrafo curto</p>" * 10)
+    reader(monkeypatch, result)
+    preview = cli.observe_document(document(), authorized=True,
+                                   html_preview=True)["html_preview"]
+    assert len(preview["title"]) == 256
+    assert len(preview["excerpts"]) == 6 and len(preview["excerpts"][0]) == 512
+    assert preview["truncated"] is True and preview["exact_quote"] is False
+
+
+def test_html_preview_rechecks_sensitive_values_reassembled_by_projection(monkeypatch):
+    result = observed("<title>Plano</title><p>pass<em>word</em>=private-marker</p>")
+    reader(monkeypatch, result)
+    output = cli.observe_document(document(), authorized=True, html_preview=True)
+    assert output["html_preview"] is None and output["content_withheld"] is True
+    assert "private-marker" not in json.dumps(output)
+    assert result.content_sha256 not in json.dumps(output)
+
+
+def test_preview_and_raw_display_are_mutually_exclusive_before_io(monkeypatch):
+    calls = reader(monkeypatch, observed())
+    with pytest.raises(ValueError, match="invalid_https_read_input"):
+        cli.observe_document(document(), authorized=True, include_content=True, html_preview=True)
+    assert calls == []
+
+
+def test_html_preview_does_not_parse_plain_text_or_change_default_shape(monkeypatch):
+    reader(monkeypatch, replace(observed("<title>Literal</title>"), media_type="text/plain"))
+    assert "html_preview" not in cli.observe_document(document(), authorized=True)
+    output = cli.observe_document(document(), authorized=True, html_preview=True)
+    assert output["html_preview"] is None and "content" not in output
+
+
+def test_cli_preview_uses_the_existing_authorized_reader_and_exports_only_preview(
+    monkeypatch, capsys,
+):
+    reader(monkeypatch, observed("<title>Índice</title><p>Uma resposta.</p>"))
+    raw = json.dumps(document()).encode("utf-8")
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(raw), encoding="utf-8"))
+    assert cli.main(["--authorized", "--html-preview"]) == 0
+    output = json.loads(capsys.readouterr().out)
+    assert output["status"] == "observed" and output["html_preview"]["title"] == "Índice"
+    assert output["html_preview"]["excerpts"] == ["Uma resposta."]
+    assert "content" not in output
+
+
 @pytest.mark.parametrize("text", [
     "password=private-marker", "Bearer private-marker", "C:\\Users\\private\\record",
     "/home/private/record", "-----BEGIN PRIVATE KEY-----\nprivate\n-----END PRIVATE KEY-----",

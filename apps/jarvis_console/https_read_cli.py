@@ -63,11 +63,13 @@ def _inspect_observation(result, scope, limits):
         raise ValueError("invalid_https_observation")
 
 
-def observe_document(document: dict, *, authorized: bool = False, include_content: bool = False):
+def observe_document(document: dict, *, authorized: bool = False, include_content: bool = False,
+                     html_preview: bool = False):
     """Input labels are declared bindings, not authenticated identity or grants."""
     if authorized is not True:
         raise ValueError("authorization_required")
-    if type(include_content) is not bool:
+    if (type(include_content) is not bool or type(html_preview) is not bool
+            or (include_content and html_preview)):
         raise ValueError("invalid_https_read_input")
     if (type(document) is not dict or set(document) not in (
             {"scope", "request"}, {"scope", "request", "limits"})):
@@ -95,7 +97,10 @@ def observe_document(document: dict, *, authorized: bool = False, include_conten
         "operator_authenticated": False, "runtime_capability_promoted": False,
         "content_included": False, "content_withheld": False,
     }
-    if include_content and result.status == "observed":
+    if html_preview:
+        payload["html_preview"] = None
+    if result.status == "observed" and (include_content or
+                                       (html_preview and result.media_type == "text/html")):
         content = {
             "text": result.text, "source_url": result.source_url,
             "observed_at": result.observed_at, "content_sha256": result.content_sha256,
@@ -107,6 +112,14 @@ def observe_document(document: dict, *, authorized: bool = False, include_conten
         if _requires_redaction(content, redactor):
             # Never alter exact text while preserving its original digest/provenance.
             payload["content_withheld"] = True
+        elif html_preview:
+            from operational_service.adapters.browser.html_preview import project_admitted_html
+
+            preview = project_admitted_html(result)
+            if _requires_redaction(preview, redactor):
+                payload["content_withheld"] = True
+            else:
+                payload["html_preview"] = preview
         else:
             payload["content"] = content
             payload["content_included"] = True
@@ -125,12 +138,16 @@ class _SafeParser(argparse.ArgumentParser):
 def main(argv=None) -> int:
     parser = _SafeParser(description=__doc__)
     parser.add_argument("--authorized", action="store_true", required=True)
-    parser.add_argument("--include-content", action="store_true")
+    display = parser.add_mutually_exclusive_group()
+    display.add_argument("--include-content", action="store_true")
+    display.add_argument("--html-preview", action="store_true",
+                         help="Display bounded static HTML excerpts, not verified quotes.")
     try:
         args = parser.parse_args(argv)
         document = read_review_input()
         payload = observe_document(document, authorized=args.authorized,
-                                   include_content=args.include_content)
+                                   include_content=args.include_content,
+                                   html_preview=args.html_preview)
         print(json.dumps(payload, ensure_ascii=True, allow_nan=False, sort_keys=True))
         return 0 if payload["status"] == "observed" else 3
     except KeyboardInterrupt:

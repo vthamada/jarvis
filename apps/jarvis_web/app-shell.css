@@ -1,0 +1,703 @@
+/* Modular App Shell layout & unified composer styling for JARVIS live Web UI.
+ * Zero external assets, fonts, or frameworks. Strict CSP & >= 44px targets preserved. */
+
+.app-shell-enabled::after { opacity: 0.22; }
+
+.app-shell-enabled #live-shell {
+  width: 100%;
+  max-width: none;
+  min-height: 100dvh;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "topbar" "main";
+}
+
+/* Persistent collapsible left sidebar on desktop when paired with history or agents. */
+@media (min-width: 1024px) {
+  .app-shell-enabled #live-shell[data-paired="true"]:is([data-history-enabled="true"], [data-agent-profiles-enabled="true"]):not([data-sidebar-collapsed="true"]) {
+    grid-template-columns: 292px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "sidebar topbar" "sidebar main";
+  }
+  .app-shell-enabled #live-shell[data-paired="true"]:is([data-history-enabled="true"], [data-agent-profiles-enabled="true"]):not([data-sidebar-collapsed="true"]) .app-sidebar {
+    display: flex;
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    z-index: 6;
+  }
+  .app-shell-enabled #live-shell[data-paired="true"]:is([data-history-enabled="true"], [data-agent-profiles-enabled="true"]):not([data-sidebar-collapsed="true"]) .sidebar-close {
+    display: none;
+  }
+}
+
+/* Minimal App Topbar. */
+.app-shell-enabled #live-shell > header.cinematic-masthead.app-topbar {
+  grid-area: topbar;
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  min-height: 58px;
+  padding: 6px 18px;
+  gap: 12px;
+  background: #030e17eb;
+  border-bottom: 1px solid var(--border-subtle);
+  backdrop-filter: blur(10px);
+}
+.app-shell-enabled .app-topbar::before,
+.app-shell-enabled .app-topbar::after,
+.app-shell-enabled .app-topbar .masthead-marker {
+  display: none;
+}
+.app-shell-enabled .topbar-left {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.app-shell-enabled .app-topbar .brand {
+  grid-column: auto;
+  grid-row: auto;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  text-align: left;
+  font-size: 18px;
+  letter-spacing: 0.22em;
+  padding-left: 0;
+  text-shadow: 0 0 10px #51d8ef33;
+}
+.app-shell-enabled .app-topbar .brand small {
+  display: none;
+}
+.app-shell-enabled #live-shell:not(:is([data-history-enabled="true"], [data-agent-profiles-enabled="true"])) #live-sidebar-toggle,
+.app-shell-enabled #live-shell[data-paired="false"] #live-sidebar-toggle {
+  display: none;
+}
+.app-shell-enabled .icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-soft);
+}
+.app-shell-enabled .icon-button:hover:not(:disabled) {
+  background: #0a2434;
+  border-color: var(--border-subtle);
+  color: var(--ink);
+}
+.app-shell-enabled .shell-icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Segmented Conversa | Painel switcher. */
+.app-shell-enabled .view-tabs {
+  grid-column: 2;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: #061824;
+}
+.app-shell-enabled .view-tab {
+  min-height: 44px;
+  padding: 6px 16px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.app-shell-enabled .view-tab:hover { color: var(--ink); }
+.app-shell-enabled .view-tab[aria-selected="true"] {
+  background: #0f3246;
+  border-color: #3e748a;
+  color: var(--ink);
+  font-weight: 600;
+}
+.app-shell-enabled #live-shell[data-paired="false"] .view-tabs,
+.app-shell-enabled #live-shell[data-group-chat="active"] .view-tabs {
+  display: none;
+}
+
+.app-shell-enabled .app-topbar .masthead-session {
+  grid-column: 3;
+  position: static;
+  max-width: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  text-align: right;
+  min-width: 0;
+}
+.app-shell-enabled .app-topbar .masthead-session .connection {
+  font-size: 11.5px;
+  color: var(--muted);
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-shell-enabled .app-topbar .settings-link {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.app-shell-enabled .settings-trigger {
+  font-size: 12.5px;
+  border-color: var(--border-subtle);
+  background: #061824;
+}
+.app-shell-enabled .settings-trigger[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent-bright);
+}
+
+/* Left Sidebar / Drawer. */
+.app-shell-enabled .app-sidebar {
+  grid-area: sidebar;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 12px;
+  background: #04121d;
+  border-right: 1px solid var(--border-subtle);
+  overflow-y: auto;
+}
+.app-shell-enabled #live-shell[data-sidebar-open="true"] .app-sidebar {
+  display: flex;
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(312px, 88vw);
+  height: 100dvh;
+  z-index: 30;
+  box-shadow: 12px 0 36px #000a;
+}
+.app-shell-enabled .shell-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  background: #01080eb8;
+  backdrop-filter: blur(2px);
+}
+.app-shell-enabled .sidebar-top {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 4px 8px;
+  background: #04121d;
+  border-bottom: 1px solid #1f445455;
+}
+.app-shell-enabled .sidebar-brand {
+  font-family: "Bahnschrift", "Segoe UI", sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  color: var(--ink);
+}
+.app-shell-enabled .app-sidebar .conversation-history {
+  width: 100%;
+  margin: 0;
+  padding: 10px 8px;
+  border: 0;
+  border-bottom: 1px solid #1f445444;
+  border-radius: 0;
+  background: transparent;
+}
+.app-shell-enabled .app-sidebar .history-heading {
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.app-shell-enabled .app-sidebar .history-heading h2 {
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.app-shell-enabled .app-sidebar .sidebar-new-button {
+  width: 100%;
+  justify-content: center;
+  background: #0b2b3d;
+  border-color: #2f657b;
+  color: var(--ink);
+  font-weight: 600;
+}
+.app-shell-enabled .app-sidebar .history-actions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+.app-shell-enabled .app-sidebar .icon-compact {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.app-shell-enabled .app-sidebar #live-history-status,
+.app-shell-enabled .app-sidebar #live-agents-status {
+  font-size: 11.5px;
+  margin: 4px 0 6px;
+  opacity: 0.78;
+}
+.app-shell-enabled .app-sidebar .history-help {
+  font-size: 11px;
+  opacity: 0.68;
+  margin: 6px 0 0;
+}
+.app-shell-enabled .app-sidebar .history-list {
+  gap: 5px;
+  margin: 6px 0;
+}
+.app-shell-enabled .app-sidebar .history-conversation {
+  padding: 8px 10px;
+  background: transparent;
+  border-color: transparent;
+  border-radius: var(--radius-sm);
+}
+.app-shell-enabled .app-sidebar .history-conversation:hover:not(:disabled) {
+  background: #0a2535;
+  border-color: #224c60;
+}
+.app-shell-enabled .app-sidebar .history-conversation[aria-pressed="true"] {
+  background: #0c3144;
+  border-color: var(--accent);
+}
+.app-shell-enabled .app-sidebar .history-conv-title {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.app-shell-enabled .app-sidebar .history-conv-meta {
+  font-size: 11px;
+  opacity: 0.78;
+}
+.app-shell-enabled .app-sidebar .agent-configuration {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.app-shell-enabled .app-sidebar .agent-profile-card,
+.app-shell-enabled .app-sidebar .agent-group-card {
+  padding: 10px 11px;
+  gap: 6px;
+  background: #061926;
+}
+.app-shell-enabled .app-sidebar .agent-card-header strong { font-size: 13.5px; }
+.app-shell-enabled .app-sidebar .agent-card-role { font-size: 12px; }
+.app-shell-enabled .app-sidebar .agent-card-actions button {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.app-shell-enabled .app-sidebar fieldset legend {
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 0 4px;
+}
+.app-shell-enabled .sidebar-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  margin-top: auto;
+  padding: 8px 6px 10px;
+  background: #04121d;
+  border-top: 1px solid #1f445466;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.app-shell-enabled .sidebar-session-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  color: var(--muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-shell-enabled .sidebar-session-dot::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: 0 0 7px;
+}
+.app-shell-enabled #live-shell[data-paired="true"] .sidebar-session-dot::before {
+  background: #38d39f;
+  box-shadow: 0 0 8px #38d39f99;
+}
+.app-shell-enabled .sidebar-settings-button {
+  font-size: 12px;
+  border-bottom: 0;
+  padding: 6px 8px;
+  color: var(--ink-soft);
+}
+
+/* Central App Workspace (.app-main). */
+.app-shell-enabled .app-main {
+  grid-area: main;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px 24px 20px;
+}
+
+/* View mode: Conversa (clean chat focus, no 4-panel dashboard clutter). */
+.app-shell-enabled #live-shell[data-view="chat"] .holo-left,
+.app-shell-enabled #live-shell[data-view="chat"] .holo-right,
+.app-shell-enabled #live-shell[data-view="chat"] .cinematic-stage::before,
+.app-shell-enabled #live-shell[data-view="chat"] .cinematic-stage::after,
+.app-shell-enabled #live-shell[data-view="chat"] #live-stage-toggle {
+  display: none;
+}
+.app-shell-enabled #live-shell[data-view="chat"] .cinematic-stage {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "core";
+  min-height: 0;
+  padding: 14px 0 10px;
+}
+.app-shell-enabled #live-shell[data-view="chat"] .presence-orb {
+  width: min(100%, 190px);
+  margin: 0 auto -12px;
+}
+.app-shell-enabled #live-shell[data-view="chat"] .presence-copy h1 {
+  font-size: clamp(22px, 2.1vw, 28px);
+  margin: 6px 0 4px;
+}
+.app-shell-enabled #live-shell[data-view="chat"][data-chat="active"] .cinematic-stage {
+  display: none;
+}
+.app-shell-enabled #live-shell[data-view="chat"]:not([data-chat="active"]) .chat-thread {
+  display: none;
+}
+
+/* View mode: Painel (crisp dashboard without composer/chat noise). */
+.app-shell-enabled #live-shell[data-view="panel"] :is(#live-chat, #live-chat-presence, .composer-workspace, #live-result, #live-agent-target) {
+  display: none;
+}
+.app-shell-enabled #live-shell[data-view="panel"] .cinematic-stage {
+  width: min(1080px, 100%);
+  margin: 4px auto 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas: "core core" "left right";
+  min-height: 0;
+  gap: 18px;
+  padding: 8px 0 16px;
+}
+.app-shell-enabled #live-shell[data-view="panel"] .cinematic-stage::before,
+.app-shell-enabled #live-shell[data-view="panel"] .cinematic-stage::after {
+  display: none;
+}
+.app-shell-enabled #live-shell[data-view="panel"] .presence-orb {
+  width: min(100%, 160px);
+  margin: 0 auto -10px;
+}
+.app-shell-enabled #live-shell[data-view="panel"] .holo-left,
+.app-shell-enabled #live-shell[data-view="panel"] .holo-right {
+  display: grid;
+  align-content: start;
+  align-self: start;
+}
+.app-shell-enabled .quiet-button {
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+}
+.app-shell-enabled .quiet-button:hover:not(:disabled) {
+  background: #0a2434;
+  border-color: var(--border-subtle);
+  color: var(--accent-bright);
+}
+
+/* Unpaired onboarding flow inside App Shell. */
+.app-shell-enabled #live-shell[data-paired="false"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "topbar" "main";
+}
+.app-shell-enabled #live-shell[data-paired="false"] .app-main {
+  justify-content: flex-start;
+  align-items: center;
+}
+.app-shell-enabled #live-shell[data-paired="false"] .cinematic-stage {
+  width: min(640px, 100%);
+}
+.app-shell-enabled #live-shell[data-paired="false"] #live-settings {
+  display: block;
+  order: 2;
+  width: min(560px, 100%);
+  margin: 6px auto 18px;
+  border-color: var(--accent);
+  box-shadow: 0 0 28px #51d8ef22;
+}
+.app-shell-enabled #live-shell[data-paired="false"] .settings-close { display: none; }
+.app-shell-enabled #live-shell[data-paired="false"] .composer-workspace {
+  order: 3;
+  opacity: 0.62;
+}
+.app-shell-enabled #live-shell[data-paired="false"] footer { order: 9; }
+
+/* Settings Drawer when paired (out of chat flow until clicked). */
+.app-shell-enabled #live-shell[data-paired="true"] #live-settings {
+  display: none;
+}
+.app-shell-enabled #live-shell[data-paired="true"][data-settings-open="true"] #live-settings {
+  display: block;
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(460px, 94vw);
+  height: 100dvh;
+  max-width: none;
+  margin: 0;
+  padding: 18px 20px 28px;
+  border-radius: 0;
+  border: 0;
+  border-left: 1px solid var(--border-strong);
+  background: #04131ff7;
+  z-index: 30;
+  overflow-y: auto;
+  box-shadow: -12px 0 36px #000a;
+}
+.app-shell-enabled .settings-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Clean Unified Composer Dock. */
+.app-shell-enabled .composer-workspace {
+  width: min(780px, 100%);
+  margin: 8px auto 14px;
+}
+.app-shell-enabled .chat-thread {
+  width: min(780px, 100%);
+  margin: 6px auto 16px;
+}
+.app-shell-enabled #live-chat-presence,
+.app-shell-enabled #live-agent-target,
+.app-shell-enabled #live-shell #live-result {
+  width: min(780px, 100%);
+}
+.app-shell-enabled #live-shell .command-dock {
+  padding: 10px 14px 8px;
+  border-color: #2f657a;
+  background: linear-gradient(155deg, #07202eeb, #04121cf2 80%);
+  box-shadow: inset 0 1px #9ceaff10, 0 8px 26px #0006;
+}
+.app-shell-enabled .dock-top-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.app-shell-enabled .phase-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid #2b6f86;
+  background: #082838;
+  color: var(--accent-bright);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.app-shell-enabled .dock-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid #1f445444;
+}
+.app-shell-enabled .dock-quick-triggers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.app-shell-enabled .dock-pill-trigger {
+  min-height: 44px;
+  padding: 6px 4px;
+  border-bottom: 0;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+.app-shell-enabled .dock-pill-trigger:hover:not(:disabled),
+.app-shell-enabled .dock-pill-trigger[aria-expanded="true"] {
+  color: var(--accent-bright);
+}
+.app-shell-enabled .dock-pill-trigger:disabled {
+  display: none;
+}
+
+/* On-demand consent tray: ultra-clean idle footer, instant reveal when opened/checked/focused. */
+.app-shell-enabled #live-composer-safety[data-panel-open="false"][data-expanded="false"]:not(:has(input:checked)):not(:focus-within) .consent-cards {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.app-shell-enabled #live-composer-safety[data-panel-open="false"][data-expanded="false"] .composer-safety-foot {
+  margin-top: 6px;
+}
+
+/* Host capability-aware filtering (active only when local_server injects data-capabilities-known="true"). */
+.app-shell-enabled #live-shell[data-capabilities-known="true"][data-dialogue-enabled="false"] #live-dialogue-card,
+.app-shell-enabled #live-shell[data-capabilities-known="true"][data-conversation-enabled="false"] #live-conversation-card,
+.app-shell-enabled #live-shell[data-capabilities-known="true"][data-generative-enabled="false"] #live-generative-card {
+  display: none;
+}
+.app-shell-enabled #live-shell[data-capabilities-known="true"][data-dialogue-enabled="false"][data-conversation-enabled="false"][data-generative-enabled="false"] #live-mode-toggle {
+  display: none;
+}
+.app-shell-enabled #live-shell[data-capabilities-known="true"][data-voice-enabled="false"] #live-voice-enable,
+.app-shell-enabled #live-shell[data-capabilities-known="true"][data-voice-enabled="false"] .dock-audio-note {
+  display: none;
+}
+.app-shell-enabled #live-shell[data-capabilities-known="true"][data-voice-enabled="false"] .conversation-voice[data-voice-state="idle"]:not(:has(#live-voice-options[open])) {
+  display: none;
+}
+
+/* Group chat inside App Shell (keeps desktop sidebar accessible, full height workspace). */
+.app-shell-enabled #live-shell[data-group-chat="active"] .app-main {
+  padding: 0;
+}
+.app-shell-enabled #live-shell[data-group-chat="active"] .app-main > :is(.cinematic-stage, #live-result, footer) {
+  display: none;
+}
+.app-shell-enabled #live-shell[data-group-chat="active"] #live-group-chat {
+  height: calc(100dvh - 58px);
+  border: 0;
+  border-radius: 0;
+}
+.app-shell-enabled .group-error-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.app-shell-enabled .group-error-row .group-inline-error {
+  flex: 1 1 220px;
+}
+.app-shell-enabled .group-retry-button {
+  min-height: 44px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+/* Quiet app footer. */
+.app-shell-enabled .app-main > footer {
+  width: min(780px, 100%);
+  margin: auto auto 0;
+  padding: 12px 0 4px;
+  text-align: center;
+  border-top: 1px solid #1f445444;
+  font-size: 11px;
+  color: var(--muted);
+  opacity: 0.68;
+}
+
+/* Override legacy 2-column grid from cinematic.css when App Shell is active. */
+@media (min-width: 1120px) {
+  .app-shell-enabled #live-shell[data-paired="true"]:is([data-history-enabled="true"], [data-agent-profiles-enabled="true"]):not([data-group-chat="active"]) {
+    display: grid;
+    grid-template-columns: 292px minmax(0, 1fr);
+    grid-template-areas: "sidebar topbar" "sidebar main";
+    column-gap: 0;
+    align-items: stretch;
+  }
+  .app-shell-enabled #live-shell[data-paired="true"][data-sidebar-collapsed="true"]:is([data-history-enabled="true"], [data-agent-profiles-enabled="true"]):not([data-group-chat="active"]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "topbar" "main";
+  }
+}
+
+/* Tablet & Mobile refinements. */
+@media (max-width: 1023px) {
+  .app-shell-enabled .app-topbar .masthead-session .connection { display: none; }
+  .app-shell-enabled .settings-trigger-label { display: none; }
+}
+@media (max-width: 760px) {
+  .app-shell-enabled .app-main { padding: 8px 12px 16px; }
+  .app-shell-enabled #live-shell > header.cinematic-masthead.app-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 10px;
+    min-height: 54px;
+    gap: 6px;
+  }
+  .app-shell-enabled .app-topbar .brand { display: none; }
+  .app-shell-enabled .view-tab { padding: 6px 12px; font-size: 12.5px; }
+  .app-shell-enabled #live-shell[data-view="chat"] .presence-orb { width: min(100%, 144px); margin: 0 auto -8px; }
+  .app-shell-enabled #live-shell[data-view="panel"] .cinematic-stage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "core" "left" "right";
+  }
+  .app-shell-enabled #live-shell[data-group-chat="active"] #live-group-chat {
+    height: calc(100dvh - 54px);
+  }
+  .app-shell-enabled .dock-quick-triggers { gap: 2px 8px; }
+}
+
+@media (forced-colors: active) {
+  .app-shell-enabled .app-sidebar,
+  .app-shell-enabled .app-topbar,
+  .app-shell-enabled .view-tabs,
+  .app-shell-enabled #live-shell[data-paired="true"][data-settings-open="true"] #live-settings {
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  .app-shell-enabled .view-tab[aria-selected="true"] {
+    outline: 2px solid Highlight;
+  }
+}

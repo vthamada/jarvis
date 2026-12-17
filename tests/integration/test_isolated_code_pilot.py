@@ -13,15 +13,21 @@ from shared.model_inference import InferenceResult
 
 
 def test_success_preserves_core_and_leaves_no_runtime(tmp_path, monkeypatch):
-    composed = []
+    composed, requests = [], []
     compose = SynthesisEngine.compose_result
+    ask = code_pilot.JarvisConsole.ask
 
     def tracked_compose(self, synthesis_input):
         result = compose(self, synthesis_input)
         composed.append(result)
         return result
 
+    def tracked_ask(self, text, **kwargs):
+        requests.append(text)
+        return ask(self, text, **kwargs)
+
     monkeypatch.setattr(SynthesisEngine, "compose_result", tracked_compose)
+    monkeypatch.setattr(code_pilot.JarvisConsole, "ask", tracked_ask)
     monkeypatch.chdir(tmp_path)
     # A local pilot cannot inherit database/tracing settings from production.
     monkeypatch.setenv("DATABASE_URL", "postgresql://must-not-connect")
@@ -45,7 +51,16 @@ def test_success_preserves_core_and_leaves_no_runtime(tmp_path, monkeypatch):
     projection = result.projection()
     assert projection["core"]["runtime_mode"] == "temporary_sqlite"
     assert projection["runtime_capability_promoted"] is False
+    assert projection["review"]["status"] == "reviewable"
+    assert projection["review"]["changed_files"] == 1
+    assert projection["review"]["tests_executed"] is False
+    assert projection["review"]["authority_granted"] is False
+    assert projection["fixture"]["tested"] == projection["fixture"]["passed"] == 3
+    assert len(requests) == 1
+    assert "patch review status=reviewable" in requests[0]
+    assert "a + b" not in requests[0]
     assert "after_text" not in json.dumps(projection)
+    assert "a + b" not in json.dumps(projection)
     assert "a + b" not in repr(result)
 
 
@@ -64,7 +79,7 @@ def test_malformed_proposal_cannot_reach_core_as_instructions(text):
 
 
 @pytest.mark.parametrize("source,status", [
-    (code_pilot.FIXTURE_BEFORE, "test_failed"),
+    ("def add(a, b):\n    return a * b\n", "test_failed"),
     ("import os\ndef add(a, b):\n    return a + b\n", "rejected"),
 ])
 def test_failing_and_unsafe_code_are_not_success(source, status):
@@ -73,6 +88,28 @@ def test_failing_and_unsafe_code_are_not_success(source, status):
     ).run()
     assert result.fixture_result.status == status
     assert result.fixture_result.host_effects is False
+    assert result.projection()["review"]["status"] == "reviewable"
+    assert result.core_response.operation_dispatch is None
+
+
+@pytest.mark.parametrize("source,reason", [
+    (code_pilot.FIXTURE_BEFORE, "no_change"),
+    (code_pilot.FIXTURE_AFTER + "\r", "unsafe_text_control"),
+])
+def test_review_rejected_proposal_never_invokes_fixture_evaluation(monkeypatch, source, reason):
+    def forbidden(*_args, **_kwargs):
+        pytest.fail("fixture evaluation was invoked for a rejected review")
+
+    monkeypatch.setattr(code_pilot.FixtureCodeSandbox, "run", forbidden)
+    result = code_pilot.IsolatedCodePilot(
+        FakeInferenceProvider(code_pilot.fixture_proposal(source))
+    ).run()
+    projection = result.projection()
+    assert result.proposal_status == "review_rejected"
+    assert projection["fixture"] is None
+    assert projection["review"]["status"] == "rejected"
+    assert projection["review"]["reason"] == reason
+    assert projection["review"]["authority_granted"] is False
     assert result.core_response.operation_dispatch is None
 
 

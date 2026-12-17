@@ -21,6 +21,19 @@ def test_engineering_gate_quick_mode() -> None:
     ]
 
 
+def test_engineering_gate_include_web_adds_node_tests() -> None:
+    steps = build_gate_steps(mode="quick", include_controlled=False, include_web=True)
+
+    assert [step.label for step in steps] == [
+        "mojibake check",
+        "document guardrails",
+        "ruff",
+        "web node tests",
+    ]
+    assert steps[-1].command[0:3] == ["node", "--test", "--test-concurrency=1"]
+    assert any(path.endswith("live-app.test.mjs") for path in steps[-1].command[3:])
+
+
 def test_engineering_gate_standard_mode() -> None:
     steps = build_gate_steps(mode="standard", include_controlled=False)
 
@@ -415,3 +428,162 @@ def test_real_gate_temp_preserves_unchanged_encoding_scanner_regressions(tmp_pat
     assert sum(int(suite.attrib["tests"]) for suite in suites) == 2
     assert sum(int(suite.attrib["failures"]) for suite in suites) == 0
     assert sum(int(suite.attrib["errors"]) for suite in suites) == 0
+
+
+@pytest.mark.parametrize("mode", ["quick", "standard", "release"])
+def test_gate_default_has_no_pytest_fail_fast_flag(tmp_path, mode) -> None:
+    steps = build_gate_steps(mode=mode, include_controlled=True, temp_root=tmp_path / "run")
+    assert all(
+        argument not in {"-x", "--maxfail", "--maxfail=1", "--fail-fast"}
+        for step in steps for argument in step.command
+    )
+
+
+@pytest.mark.parametrize("mode", ["standard", "release"])
+@pytest.mark.parametrize("include_controlled", [False, True])
+def test_gate_fail_fast_only_adds_one_pytest_flag_preserving_steps_and_args(
+    tmp_path, mode, include_controlled,
+) -> None:
+    options = dict(mode=mode, include_controlled=include_controlled, temp_root=tmp_path / "run")
+    default = build_gate_steps(**options)
+    enabled = build_gate_steps(**options, fail_fast=True)
+    assert [step.label for step in enabled] == [step.label for step in default]
+    assert sum(step.label == "pytest" for step in enabled) == 1
+    for original, changed in zip(default, enabled, strict=True):
+        if original.label == "pytest":
+            assert changed.command.count("-x") == 1
+            unchanged = [argument for argument in changed.command if argument != "-x"]
+            assert unchanged == original.command
+        else:
+            assert changed == original
+    assert not (tmp_path / "run").exists()
+
+
+def test_quick_gate_fail_fast_does_not_add_or_change_any_step(tmp_path) -> None:
+    options = dict(mode="quick", include_controlled=False, temp_root=tmp_path / "run")
+    assert build_gate_steps(**options, fail_fast=True) == build_gate_steps(**options)
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_gate_cli_fail_fast_is_explicit_opt_in(tmp_path, monkeypatch, enabled) -> None:
+    arguments = ["engineering_gate.py", "--mode", "release", "--include-controlled",
+                 "--temp-root", str(tmp_path)]
+    if enabled:
+        arguments.append("--fail-fast")
+    monkeypatch.setattr("sys.argv", arguments)
+    args = engineering_gate.parse_args()
+    assert args.fail_fast is enabled
+    assert args.mode == "release" and args.include_controlled is True
+    assert args.temp_root == tmp_path
+
+
+@pytest.mark.parametrize("mode", ["standard", "release"])
+@pytest.mark.parametrize("with_flag_field", [False, True])
+def test_gate_main_forwards_fail_fast_and_accepts_legacy_namespaces(
+    tmp_path, monkeypatch, mode, with_flag_field,
+) -> None:
+    repository, private_parent = tmp_path / "repo", tmp_path / "private"
+    private_parent.mkdir()
+    monkeypatch.delenv("PYTEST_ADDOPTS", raising=False)
+    monkeypatch.setattr(engineering_gate, "ROOT", repository)
+    args = Namespace(mode=mode, include_controlled=True, temp_root=private_parent)
+    if with_flag_field:
+        args.fail_fast = True
+    monkeypatch.setattr(engineering_gate, "parse_args", lambda: args)
+    original_build, captured, executed = engineering_gate.build_gate_steps, {}, []
+
+    def capture_build(**options):
+        captured.update(options)
+        return original_build(**options)
+
+    monkeypatch.setattr(engineering_gate, "build_gate_steps", capture_build)
+    monkeypatch.setattr(
+        engineering_gate, "run_step",
+        lambda step, *, temp_root: executed.append((step, temp_root)),
+    )
+    engineering_gate.main()
+    assert captured["mode"] == mode and captured["include_controlled"] is True
+    assert captured["fail_fast"] is with_flag_field
+    assert captured["temp_root"].is_dir()
+    assert captured["temp_root"].parent == private_parent
+    assert all(root == captured["temp_root"] for _, root in executed)
+    pytest_step = next(step for step, _ in executed if step.label == "pytest")
+    assert ("-x" in pytest_step.command) is with_flag_field
+
+
+@pytest.mark.parametrize("mode", ["standard", "release"])
+def test_gate_main_fail_fast_failure_never_reports_success_or_runs_later_steps(
+    tmp_path, monkeypatch, capsys, mode,
+) -> None:
+    monkeypatch.delenv("PYTEST_ADDOPTS", raising=False)
+    monkeypatch.setattr(engineering_gate, "ROOT", tmp_path / "repo")
+    monkeypatch.setattr(
+        engineering_gate, "parse_args",
+        lambda: Namespace(mode=mode, include_controlled=True, temp_root=tmp_path, fail_fast=True),
+    )
+    executed = []
+
+    def fail_pytest(step, *, temp_root):
+        assert temp_root.is_dir()
+        executed.append(step.label)
+        if step.label == "pytest":
+            assert "-x" in step.command
+            raise RuntimeError("Engineering gate failed during 'pytest' with exit code 1.")
+
+    monkeypatch.setattr(engineering_gate, "run_step", fail_pytest)
+    with pytest.raises(RuntimeError, match="'pytest'.*1"):
+        engineering_gate.main()
+    assert executed == ["mojibake check", "document guardrails", "ruff", "pytest"]
+    assert "all checks passed" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "intentional_failure", [True, False], ids=["stops_on_failure", "all_three_pass"],
+)
+def test_real_pytest_fail_fast_preserves_exit_junit_and_execution_evidence(
+    tmp_path, intentional_failure,
+) -> None:
+    # This small synthetic child is the requested runtime proof of fail-fast,
+    # not a selected substitute for a complete standard/release gate.
+    run_temp = tmp_path / "run"
+    run_temp.mkdir()
+    sentinel = tmp_path / "third-test-executed.txt"
+    sample = tmp_path / "test_fail_fast_probe.py"
+    sample.write_text(
+        "from pathlib import Path\n\n"
+        "def test_01_pass():\n    assert True\n\n"
+        "def test_02_controlled_result():\n"
+        f"    assert {not intentional_failure!r}, 'intentional fail-fast fixture failure'\n\n"
+        "def test_03_sentinel():\n"
+        f"    Path({str(sentinel)!r}).write_text('executed', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    step = next(
+        step for step in build_gate_steps(
+            mode="standard", include_controlled=False, temp_root=run_temp, fail_fast=True,
+        ) if step.label == "pytest"
+    )
+    # The explicit synthetic file belongs only to this test fixture; the gate
+    # builder itself does not add paths, filters, deselection or inherited args.
+    command = [*step.command, str(sample), "-o", "addopts=-p no:cacheprovider"]
+    if intentional_failure:
+        with pytest.raises(RuntimeError, match="'pytest'.*1"):
+            run_step(GateStep("pytest", command), temp_root=run_temp)
+    else:
+        run_step(GateStep("pytest", command), temp_root=run_temp)
+    report = Path(step.command[step.command.index("--junitxml") + 1])
+    assert report.parent == run_temp and not report.is_relative_to(run_temp / "pytest")
+    suites = ET.parse(report).getroot().findall("testsuite")
+    expected_tests = 2 if intentional_failure else 3
+    assert sum(int(suite.attrib["tests"]) for suite in suites) == expected_tests
+    assert sum(int(suite.attrib["failures"]) for suite in suites) == int(intentional_failure)
+    assert sum(int(suite.attrib["errors"]) for suite in suites) == 0
+    assert sum(int(suite.attrib["skipped"]) for suite in suites) == 0
+    names = [case.attrib["name"] for suite in suites for case in suite.findall("testcase")]
+    assert names == ["test_01_pass", "test_02_controlled_result"] + (
+        [] if intentional_failure else ["test_03_sentinel"]
+    )
+    assert sentinel.exists() is not intentional_failure
+    if sentinel.exists():
+        assert sentinel.read_text(encoding="utf-8") == "executed"

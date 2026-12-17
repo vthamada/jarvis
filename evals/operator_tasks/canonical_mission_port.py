@@ -34,6 +34,7 @@ from .runner import Binding, ExecutionRequest, ExecutionResult, _identifier
 
 ensure_src_paths()
 
+from knowledge_service.research import has_lexical_overlap  # noqa: E402
 from knowledge_service.source_review import LocalKnowledgeReview  # noqa: E402
 from orchestrator_service.service import OrchestratorService  # noqa: E402
 from synthesis_engine.engine import SynthesisEngine  # noqa: E402
@@ -193,6 +194,12 @@ class CanonicalMissionTaskPort:
                 or not now <= before_dispatch < request.deadline
                 or (self._cancellation and self._cancellation.is_set())):
             self._last = "stopped_before_core_dispatch"
+            return ExecutionResult(binding, "incomplete")
+        # JSON preserves all supplied sources for the reviewed bundle, but its
+        # field names are not evidence of relevance. Check the original values.
+        if not has_lexical_overlap(text, *(value for source in request.sources
+                                           for value in (source.ref, source.text))):
+            self._last = "source_relevance_missing"
             return ExecutionResult(binding, "incomplete")
         try:
             context, review = _source_review(

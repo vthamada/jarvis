@@ -287,6 +287,19 @@ class MemoryService:
         self._artifact_physical_mutation_verifier = artifact_physical_mutation_verifier
         self._artifact_physical_rollback_verifier = artifact_physical_rollback_verifier
 
+    def collaboration_repository(self):
+        """Lazy local collaboration tables in the existing canonical SQLite database.
+
+        The Core checks host binding and governance before requesting this port.
+        Unsupported backends are refused rather than redirected to another store.
+        """
+        from memory_service.collaboration import CollaborationRefused, CollaborationRepository
+        from memory_service.repository import SqliteMemoryRepository
+
+        if type(self.repository) is not SqliteMemoryRepository:
+            raise CollaborationRefused()
+        return CollaborationRepository(self.repository._connect)
+
     def _verified_reviewed_procedural_playbook(
         self,
         playbook: ReviewedProceduralPlaybookContract,

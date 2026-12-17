@@ -209,6 +209,7 @@ class PlanningContext:
     canonical_user_ref: str | None = None
     surface_continuity_status: str | None = None
     adapter_action_request: AdapterActionRequestContract | None = None
+    conversation_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -321,6 +322,13 @@ class PlanningEngine:
     def build_task_plan(self, context: PlanningContext) -> DeliberativePlanContract:
         """Create a structured plan that is safe to pass into the operational layer."""
 
+        if (type(context.conversation_only) is not bool
+                or context.conversation_only and (
+                    context.intent != "general_assistance" or context.requires_clarification
+                    or context.risk_markers or context.adapter_action_request is not None
+                    or context.preferred_response_mode != "direct_guidance"
+                    or context.mission_id is not None)):
+            raise ValueError("invalid_conversation_planning_scope")
         workflow_policy_decision = resolve_workflow_policy(
             route_name=context.primary_route,
             workflow_profile=context.route_workflow_profile,
@@ -378,6 +386,8 @@ class PlanningEngine:
             open_loops=open_loops,
             goal_conflict=goal_conflict,
         )
+        if context.conversation_only:
+            constraints.append("conversation_only: no tools, handoffs or external actions")
         risks = self._build_risks(
             context,
             continuity_action=continuity_action,
@@ -1386,18 +1396,21 @@ class PlanningEngine:
         if context.knowledge_snippets or context.active_domains:
             eligible_capabilities.append("knowledge_retrieval")
 
-        specialist_handoff_eligible = bool(specialist_hints)
+        specialist_handoff_eligible = bool(specialist_hints) and not context.conversation_only
         if specialist_handoff_eligible:
             eligible_capabilities.append("specialist_handoff")
 
         local_operation_eligible = (
-            context.preferred_response_mode == "plan_and_operate"
+            not context.conversation_only
+            and context.preferred_response_mode == "plan_and_operate"
             and recommended_task_type == "draft_plan"
         )
         if local_operation_eligible:
             eligible_capabilities.append("local_safe_operation")
 
-        external_adapter_eligible = context.adapter_action_request is not None
+        external_adapter_eligible = (
+            not context.conversation_only and context.adapter_action_request is not None
+        )
         if external_adapter_eligible:
             eligible_capabilities.append("supervised_external_adapter")
 
@@ -2592,6 +2605,8 @@ class PlanningEngine:
             return "general_response"
         if continuity_action == "reformular":
             return "general_response"
+        if context.conversation_only:
+            return "conversational_reply"
         if context.intent == "analysis" or context.preferred_response_mode == "analysis_only":
             return "produce_analysis_brief"
         if context.intent == "planning":

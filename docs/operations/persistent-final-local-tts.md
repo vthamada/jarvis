@@ -1,5 +1,129 @@
 # Sintese persistida -> TTS local explicito
 
+## Voz real adiada pelo operador; conversa browser comprovada — 2026-11-06
+
+Operador informou que não haverá RAM suficiente agora. Não iniciar síntese nesta
+rodada nem reduzir minimum_available_ram_bytes=5GiB. R0/preview/L02/perfil ativos
+preservados; candidato Qwen0.6B/ICL/L02/seed42 e texto canônico51chars preparados,
+cinco checks passaram, sem SDK/pesos, aquecimento, TTS/ASR, upload/download ou apps
+pessoais fechados. Não há novo áudio, ganho de naturalidade/latência ou voz aprovada.
+
+Campanha de texto web-natural-tools-live-20261106-01 passou6/6turnos nativos:
+comparação de duas fontes automática, lembrança USER após ferramentas e controle
+sem histórico, mesmo Core/store/quatro finais. Desktop/mobile e recuperação sem
+reenvio conferidos; recursos próprios encerrados. Não é prova de fala ou microfone.
+Standard02 passou13.735pass/124skip e freezes; diagnóstico Windows ficou só na
+fixture, com mesmos prazos/critério/produção. Causa do primeiro evento não explicada.
+Retomar uma síntese curta e comparação auditiva com R0 apenas sob admissão segura;
+não tocar uma gravação como fallback para texto diferente nem trocar perfil por suposição.
+
+## Preparação da fala canônica e limite de RAM — 2026-11-06
+
+Script privado voice-canonical-proof-20261105.py validou, somente leitura, a
+resposta real anterior: “A primeira frase que você enviou foi: ‘Olá, JARVIS!’”.
+Projeção exata de51 caracteres, vínculo com row/eventos canônicos, referência
+L02/ICL/seed42 e hashes de R0/preview/perfil/DBs conferidos; cinco checks passaram.
+Não é ainda prova de síntese, qualidade vocal ou voz na Web UI.
+
+Preflight real-voice-20261105-02 foi adiado com2,33GiB disponíveis contra5GiB.
+Rechecagens oscilaram; nova medição2,72GiB, ainda abaixo da guarda. Nenhum SDK/pesos,
+aquecimento, TTS/ASR, upload/download, mudança de voz ativa ou aplicativo pessoal
+fechado. Script admite uma síntese curta supervisionada somente após revalidar
+RAM, com prazo300s e sem retry; não foi acionado. R0 permanece controle, não fallback
+de texto arbitrário. Recursos de browser/modelo e TTS devem ser serializados.
+
+Browser real de texto fechou parcial em4/6 turnos por espera do cliente30s,
+embora o Core tenha concluído a comparação; recuperação GET não inferiu novamente.
+Novo ajuste/testes/gate/prova autorizado, sem misturar esse resultado com voz real.
+
+O gate completo da correção da UI falhou no processo sintético normal-base de
+test_voice_worker_lifecycle_windows: nenhum READY/ACK/capture-ready em7s, stdout
+vazio e stderr descartado. Reprodução única0,702s passou com stderr preservado;
+origem do primeiro evento segue indeterminada. Não houve SDK/áudio/conta nesse teste,
+nem evidência para culpar RAM ou atribuir correção ao patch JavaScript. Preservar
+diagnósticos da fixture, mesmos prazos7s/8s e confirmação de saída antes de cleanup.
+Instrumentação limitada foi acrescentada somente ao teste: stderr4.096bytes,
+etapa allowlisted64bytes e returncode/elapsed/existência de metadados, sem payloads;
+três checks de diagnóstico e quatro processos sintéticos passaram (7/7), Ruff passou.
+Produção intacta; a causa original não está explicada. Novo gate diagnóstico exigido.
+
+## Conversa HTTP comprovada; voz real permanece separada — 2026-11-05
+
+Nova campanha autorizada natural-tools-live-20261105-01 passou6/6turnos nativos
+com gpt-6.1-sol:saudação, duas leituras/citações, lembrança USER após ferramentas
+e controle sem histórico; mesmo Core/store,4finais persistidos. Sem API paga,
+retry ou novo login manual. Isso é prova HTTP com modelo real, não de browser,
+microfone ou TTS real. Não houve síntese, ASR, aquecimento, upload/download ou
+troca de perfil/áudio R0 nesta campanha. Última RAM4,04GiB<guarda5GiB continua
+evidência para adiar TTS, não reserva permanente nem afirmação de uso em tempo real.
+Fonte/runtime/testes sem drift após standard03, quick pré-prova aprovado;
+encerramento completo auditado. Próxima fala real exige teste próprio com condição
+segura e revisão humana, sem tocar a R0 como fallback para outro texto.
+
+## Continuidade segura — 2026-11-05
+
+Conversa com ferramentas passou standard03 (13.732pass/124skip), mas a prova
+nativa encerrou antes do modelo por perfil JarvisPrivate/codex-native ausente.
+Usuário depois autorizou recriação/login apenas; perfil novo autenticado sem
+inferência,0turnos e conta humana confirmada. Nenhuma credencial importada ou síntese
+improvisada. Atualização autorizada do
+executável Codex só acrescentou digest revisado, sem tocar em voz.
+RAM inicial1,06GiB; rechecagem após gate/login aproximadamente4,04GiB disponíveis,
+ainda abaixo da guarda5GiB.
+Sem SDK/pesos carregados, aquecimento, síntese, upload, download, voz ativa/R0
+substituída ou aplicativos fechados. Liberar disco não comprova liberar RAM.
+O candidato continua preparado/não selecionado; perfil ativo e áudios preservados.
+Latência/naturalidade novas continuam não comprovadas. Mesmo rollback e limites.
+
+## Admissão opcional de RAM e candidato R0 — 2026-11-04
+
+LocalFinalTtsConfig.minimum_available_ram_bytes=0 preserva o comportamento anterior
+e não consulta a RAM. O perfil privado do host pode selecionar um inteiro
+0<=valor<2**63; bool/float/negativo/overflow são recusados. Nunca é parâmetro do
+navegador. Quando habilitado, preflight recusa RAM insuficiente ou medição inválida/
+indisponível antes de assets/SDK/worker. Windows usa GlobalMemoryStatusEx64bytes;
+POSIX suportado usa páginas físicas disponíveis, sem subprocesso/modelo para medir.
+
+Web permite o campo opcional em tts e revalida antes de cada síntese, não só no boot.
+CLI mantém a final textual persistida/auditoria ao recusar; não chama o Core outra
+vez. Rollback:omitir campo ou usar0. Isso é admissão momentânea, não reserva de RAM,
+monitor de memória em voo, medição de VRAM ou garantia geral de ausência de OOM.
+Testes novos28; regressão403pass/0fail/0skip e Ruff. Standard natural-tools01
+passou13.704pass/124skip; standard02 após a correção de contexto falhou em timeout
+de retomada durável (530pass/8skip/1fail), sem nova inferência ou síntese. Limpeza da
+Temp priorizada; referências/áudios e recibos fora dos alvos. Outro gate ainda necessário.
+
+Foi preparado candidato privado derivado da R0 aprovada:Qwen3-TTS0.6B/ICL,
+L02 integral/transcrição humana confirmada/seed42 e guarda5GiB, sem ASR. Não foi
+selecionado como perfil ativo nem comprova reprodução bit-idêntica da R0. O antigo
+.research/voice-lab/web-voice-profile.json permanece intacto:usa caminhos anteriores
+à movimentação e referência x-vector/baseline, não esse candidato. Não iniciar voz
+com esse arquivo antigo por suposição. Perfis privados/áudio não entram no Git.
+
+Preflight real adiou a geração:1.426.329.600bytes disponíveis<5.368.709.120 exigidos;
+rechecagem após gate01:1.022.345.216bytes disponíveis (0,952GiB), ainda insuficientes.
+zero sínteses, aquecimentos ou SDK/pesos carregados. R0/L02/preview preservados por
+hash; nenhum aplicativo foi fechado. Recibos real-voice-20261104-01 privados.
+GGUF1.7B anterior usou x-vector e não substitui a R0/ICL por ter runtime diferente.
+Nenhum ganho de naturalidade ou latência foi medido nesta continuidade.
+
+Próximo teste seguro:com RAM suficiente, uma resposta canônica curta pela referência
+correta, tempo ponta a ponta/duração do áudio e R0 como controle de audição, seguido
+de revisão humana. Nunca tocar R0 gravada como fallback de texto diferente. O novo
+diálogo com ferramentas narra só reply/analysis literal do ticket validado, não
+recordação técnica nem prefixo canônico; a prova browser usou tom simulado, não TTS.
+
+## Reuso de referência por lote — 2026-10-28
+
+`LocalFinalTtsConfig.reuse_voice_prompt=False` preserva o caminho anterior. O
+perfil privado do host pode definir `tts.reuse_voice_prompt: true`; a validação
+exige bool exato, engine Qwen e batch. CLI/adaptador persistente e Web encaminham
+a opção somente se habilitada, para o reuso já existente no worker por lote.
+Não existe opção equivalente fornecida pelo navegador, worker residente ou
+streaming novo. Testes sintéticos308 passaram; não houve nova síntese, alteração
+de áudio/R0 ou ganho físico medido. Para respostas de um segmento, não se espera
+economia por evitar condicionamentos entre segmentos. Rollback: omitir o campo.
+
 ## Escopo MB224
 
 MB225 acrescenta modo batch opt-in para finais longas, sem alterar o single

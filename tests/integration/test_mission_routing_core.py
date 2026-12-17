@@ -144,7 +144,8 @@ def test_mission_review_without_source_query_match_is_not_fabricated(tmp_path):
     selected = replace(request(), sources=(Source("public-a", "owner=Ada."),))
     control = CanonicalMissionTaskPort(tmp_path, authorized=True)
     result = control.execute(selected)
-    assert result.status == "error" and result.payload == b""
+    assert result.status == "incomplete" and result.payload == b""
+    assert control.snapshot()["last_outcome"] == "source_relevance_missing"
     assert control.snapshot()["core_turns"] == 0
     assert control.snapshot()["canonical_finals_verified"] == 0
 

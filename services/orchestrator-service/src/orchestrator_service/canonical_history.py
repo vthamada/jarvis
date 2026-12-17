@@ -13,6 +13,10 @@ from synthesis_engine.generative_analysis import _SENSITIVE_INPUT
 from shared.model_tool_loop import ToolHistoryTurn
 from shared.reviewed_knowledge import response_for_planning
 
+_USER_RECALL_OMISSION = (
+    "[Prior assistant output omitted from this USER-recall context; not evidence.]"
+)
+
 
 def _text(value: object, maximum: int) -> bool:
     if type(value) is not str or not value.strip() or len(value) > maximum or "\x00" in value:
@@ -26,6 +30,7 @@ def _text(value: object, maximum: int) -> bool:
 
 def select_canonical_history(
     rows: list[StoredTurn] | tuple[StoredTurn, ...], *, subject_id: str, session_id: str,
+    user_recall_only: bool = False,
 ) -> tuple[ToolHistoryTurn, ...]:
     """Newest three complete pairs, chronological, with at most 4000 characters.
 
@@ -33,7 +38,14 @@ def select_canonical_history(
     checked independently before reading any candidate's text. Oversized,
     malformed or known-sensitive pairs are excluded whole, never clipped into
     apparently complete history. No plan fields or derived summaries are used.
+
+    A separate host opt-in retains exact USER text with a fixed assistant-output
+    omission marker. The marker is a projection notice, not a past utterance or
+    evidence. Omitted assistant bytes are never screened or admitted by this
+    mode; sensitivity checks apply to USER text and the actual wire projection.
     """
+    if type(user_recall_only) is not bool:
+        raise ValueError("invalid_history_projection")
     if not _text(subject_id, 512) or not _text(session_id, 256):
         raise ValueError("invalid_history_scope")
     if type(rows) not in {list, tuple} or len(rows) > 6:
@@ -48,9 +60,12 @@ def select_canonical_history(
         if not _text(row.request_content, 4000) or not _text(row.response_text, 65536):
             continue
         if (_SENSITIVE_INPUT.search(row.request_content)
-                or _SENSITIVE_INPUT.search(row.response_text)):
+                or not user_recall_only and _SENSITIVE_INPUT.search(row.response_text)):
             continue
-        native = response_for_planning(row.response_text)
+        native = (_USER_RECALL_OMISSION if user_recall_only
+                  else response_for_planning(row.response_text))
+        if user_recall_only and _SENSITIVE_INPUT.search(native):
+            continue
         pair_characters = len(row.request_content) + len(native)
         if not _text(native, 4000) or characters + pair_characters > 4000:
             continue

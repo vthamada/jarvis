@@ -25,6 +25,14 @@ bindings declarados, nao autenticacao ou grant.
 
 ## Uso explicito
 
+Para uma página HTML estática, a opção CLI `--authorized --html-preview`
+produz título e até seis trechos de 512 caracteres vinculados à URL, ao
+horário e ao SHA-256 da observação original. É uma projeção textual, não
+uma renderização nem citação exata. Não usa JavaScript, não segue links,
+não faz novas leituras e não grava no Core. É incompatível com
+`--include-content`; o padrão sem as flags continua sem conteúdo. Páginas
+que exigem interação, credenciais ou renderização continuam fora deste caminho.
+
 API: `operational_service.adapters.browser.CredentiallessHttpsReader`,
 `HttpsReadScope`, `HttpsReadRequest` e `HttpsReadLimits`. Cada `observe` exige
 `authorized=True`; um reader ocupado recusa outra chamada. Scope e limites sao

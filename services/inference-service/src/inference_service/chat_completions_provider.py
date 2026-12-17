@@ -17,12 +17,14 @@ from inference_service.local_chat_transport import (
 from inference_service.phase_timing import emit_phase
 from inference_service.tool_loop_format import (
     tool_loop_format_state,
+    tool_loop_grounded_recall,
     tool_loop_request_kinds,
     tool_loop_response_format,
 )
 from shared.model_inference import InferenceMessage, InferenceRequest, InferenceResult
 
 _PROVIDER_ID = "chat_completions_local"
+_GENERATION_FIELDS = ("temperature", "top_p", "max_tokens")
 
 
 class ChatCompletionsTransport(Protocol):
@@ -65,6 +67,17 @@ def _number(value):
         return False
 
 
+def _generation_state(temperature, top_p, max_tokens):
+    """Host bounds, not a claim about any backend/model's supported settings."""
+    if ((temperature is not None and (not _number(temperature) or not 0 <= temperature <= 2))
+            or (top_p is not None and (not _number(top_p) or not 0 <= top_p <= 1))
+            or (max_tokens is not None
+                and (type(max_tokens) is not int or not 1 <= max_tokens <= 4096))):
+        raise ValueError("invalid_chat_generation_options")
+    # Preserve primitive types: 0/0.0 and 1/True must not conceal mutation.
+    return tuple((type(value), value) for value in (temperature, top_p, max_tokens))
+
+
 def _request_state(request):
     """Independent primitive snapshot, not an alias to frozen-but-forgeable records."""
     if (type(request) is not InferenceRequest or type(request.messages) is not tuple
@@ -99,30 +112,84 @@ def _bound_request(request):
         raise ValueError("invalid_inference_request") from None
 
 
-def _payload_state(payload):
+def _payload_state(payload, *, native_tool_calls=False, bound_tool_progress=False):
     fields = {"model", "messages", "n", "stream"}
-    if (type(payload) is not dict or set(payload) not in (fields, fields | {"response_format"})
+    native_fields = {"tools", "tool_choice", "parallel_tool_calls"}
+    if native_tool_calls:
+        fields |= native_fields
+    optional = set(_GENERATION_FIELDS) | (set() if native_tool_calls else {"response_format"})
+    if (type(payload) is not dict or any(type(key) is not str for key in payload)
+            or not fields <= set(payload) <= fields | optional
             or type(payload["model"]) is not str or type(payload["n"]) is not int
             or type(payload["stream"]) is not bool or type(payload["messages"]) is not list
             or not 1 <= len(payload["messages"]) <= 33):
         raise _Failure("request_changed")
-    messages = []
-    for message in payload["messages"]:
-        if (type(message) is not dict or set(message) != {"role", "content"}
-                or type(message["role"]) is not str or type(message["content"]) is not str):
-            raise _Failure("request_changed")
-        messages.append((message["role"], message["content"]))
+    if native_tool_calls:
+        from inference_service.native_tool_format import native_tool_payload_state
+
+        try:
+            messages = native_tool_payload_state({
+                key: payload[key] for key in native_fields | {"messages"}
+            })
+        except (ValueError, TypeError, KeyError, RecursionError):
+            raise _Failure("request_changed") from None
+    else:
+        messages = []
+        for message in payload["messages"]:
+            if (type(message) is not dict or set(message) != {"role", "content"}
+                    or type(message["role"]) is not str or type(message["content"]) is not str):
+                raise _Failure("request_changed")
+            messages.append((message["role"], message["content"]))
+        messages = tuple(messages)
     format_state = None
+    if bound_tool_progress and "response_format" not in payload:
+        raise _Failure("request_changed")
     if "response_format" in payload:
         try:
-            format_state = tool_loop_format_state(payload["response_format"])
+            if bound_tool_progress:
+                from inference_service.progress_schema import progress_format_state
+
+                format_state = progress_format_state(payload["response_format"],
+                                                     payload["messages"])
+            else:
+                format_state = tool_loop_format_state(payload["response_format"])
         except (ValueError, TypeError, RecursionError):
             raise _Failure("request_changed") from None
-    return payload["model"], tuple(messages), payload["n"], payload["stream"], format_state
+    try:
+        if any(name in payload and payload[name] is None for name in _GENERATION_FIELDS):
+            raise ValueError
+        generation = _generation_state(*(payload.get(name) for name in _GENERATION_FIELDS))
+    except ValueError:
+        raise _Failure("request_changed") from None
+    return (payload["model"], messages, payload["n"], payload["stream"],
+            format_state, generation)
+
+
+def _native_proposal(message, finish_reason, context):
+    """Translate one native proposal; the Core still validates and executes it."""
+    from apps.jarvis_openmausbot.tool_calls import normalize_tool_call
+
+    try:
+        call_id, name, arguments = normalize_tool_call(message, finish_reason)
+        kinds = tool_loop_request_kinds(context)
+        if name == "read_local_report" and "tool_call" in kinds:
+            if set(arguments) != {"resource_id"}:
+                raise ValueError
+            value = {"kind": "tool_call", "call_id": call_id,
+                     "tool": name, "arguments": arguments}
+        elif name == "submit_analysis" and "final" in kinds:
+            if set(arguments) != {"analysis", "citations"}:
+                raise ValueError
+            value = {"kind": "final", **arguments}
+        else:
+            raise ValueError
+        return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    except (ValueError, TypeError, KeyError, UnicodeError, RecursionError, OverflowError):
+        raise _Failure("invalid_native_tool_call") from None
 
 
 class ChatCompletionsInferenceProvider:
-    """One exact configured model, nonstream/n=1; no native/server-side tools.
+    """One exact configured model, nonstream/n=1; never server-side execution.
 
     ``live`` means the exact LocalChatHttpTransport performed socket I/O, not
     proof of a real model, local weights or absence of upstream cloud egress.
@@ -131,6 +198,13 @@ class ChatCompletionsInferenceProvider:
     and selects a fixed schema variant. It never replaces Core validation.
     Optional hermes_context replays already selected canonical history as text
     messages, with current progress as data. It does not retrieve or store memory.
+    Optional temperature/top_p/max_tokens are bounded host configuration, never
+    selected from request text. None omits the field and preserves legacy wire
+    behavior; max_tokens truncation is refused rather than repaired or retried.
+    Optional native_tool_calls uses fixed native function schemas and paired
+    observations. The adapted OpenMausBot parser returns proposals to the same
+    Core protocol; it does not execute tools, expand scope or store history.
+    Legacy textual/structured/replay modes remain unchanged and mutually exclusive.
     """
 
     provider_id = _PROVIDER_ID
@@ -142,7 +216,12 @@ class ChatCompletionsInferenceProvider:
                  max_response_bytes: int = 1_048_576,
                  phase_observer: Callable[[dict[str, object]], None] | None = None,
                  structured_tool_output: bool = False,
-                 hermes_context: bool = False) -> None:
+                 hermes_context: bool = False,
+                 temperature: float | int | None = None,
+                 top_p: float | int | None = None,
+                 max_tokens: int | None = None,
+                 native_tool_calls: bool = False,
+                 bound_tool_progress: bool = False) -> None:
         if (type(model) is not str or not 1 <= len(model) <= 160
                 or any(not 33 <= ord(c) <= 126 for c in model) or "://" in model):
             raise ValueError("invalid_chat_model")
@@ -156,12 +235,19 @@ class ChatCompletionsInferenceProvider:
             raise ValueError("invalid_chat_structured_tool_output")
         if type(hermes_context) is not bool:
             raise ValueError("invalid_chat_hermes_context")
+        if (type(native_tool_calls) is not bool
+                or (native_tool_calls and (structured_tool_output or hermes_context))):
+            raise ValueError("invalid_chat_native_tool_calls")
+        if (type(bound_tool_progress) is not bool
+                or (bound_tool_progress and (not structured_tool_output or native_tool_calls))):
+            raise ValueError("invalid_chat_bound_tool_progress")
         if (type(evidence_mode) is not str
                 or evidence_mode not in {"fixture", "injected_transport", "live"}
                 or (evidence_mode == "live") != (type(transport) is LocalChatHttpTransport)):
             raise ValueError("invalid_chat_evidence_mode")
         if type(max_response_bytes) is not int or not 1 <= max_response_bytes <= 2_097_152:
             raise ValueError("invalid_chat_response_limit")
+        generation = _generation_state(temperature, top_p, max_tokens)
         self._model = model
         self._transport = transport
         self._evidence_mode = evidence_mode
@@ -171,11 +257,19 @@ class ChatCompletionsInferenceProvider:
         self._phase_observer = phase_observer
         self._structured_tool_output = structured_tool_output
         self._hermes_context = hermes_context
+        self._native_tool_calls = native_tool_calls
+        self._bound_tool_progress = bound_tool_progress
+        self._temperature, self._top_p, self._max_tokens = temperature, top_p, max_tokens
         self._initial = (model, transport, evidence_mode, clock, telemetry,
                          max_response_bytes, _PROVIDER_ID, phase_observer,
-                         structured_tool_output, hermes_context)
+                         structured_tool_output, hermes_context, generation, native_tool_calls,
+                         bound_tool_progress)
 
     def _fence(self, snapshot):
+        try:
+            generation = _generation_state(self._temperature, self._top_p, self._max_tokens)
+        except (ValueError, AttributeError):
+            raise _Failure("configuration_changed") from None
         if (self._initial is not snapshot or type(self._model) is not str
                 or self._model != snapshot[0] or self._transport is not snapshot[1]
                 or type(self._evidence_mode) is not str or self._evidence_mode != snapshot[2]
@@ -186,7 +280,11 @@ class ChatCompletionsInferenceProvider:
                 or type(self._structured_tool_output) is not bool
                 or self._structured_tool_output != snapshot[8]
                 or type(self._hermes_context) is not bool
-                or self._hermes_context != snapshot[9]):
+                or self._hermes_context != snapshot[9] or generation != snapshot[10]
+                or type(self._native_tool_calls) is not bool
+                or self._native_tool_calls != snapshot[11]
+                or type(self._bound_tool_progress) is not bool
+                or self._bound_tool_progress != snapshot[12]):
             raise _Failure("configuration_changed")
 
     def infer(self, request: InferenceRequest, *, cancellation: Event | None = None
@@ -194,7 +292,8 @@ class ChatCompletionsInferenceProvider:
         bound, original = _bound_request(request)
         snapshot = self._initial
         (model, transport, evidence, clock, telemetry, response_limit, provider_id,
-         phase_observer, structured_tool_output, hermes_context) = snapshot
+         phase_observer, structured_tool_output, hermes_context, generation,
+         native_tool_calls, bound_tool_progress) = snapshot
         values = {"request_id": bound.request_id, "model": bound.model,
                   "provider_id": provider_id, "evidence_mode": evidence}
         try:
@@ -223,7 +322,10 @@ class ChatCompletionsInferenceProvider:
                     raise
                 except Exception:
                     raise _Failure("request_changed") from None
-                if payload_binding is not None and _payload_state(payload) != payload_binding:
+                if (payload_binding is not None
+                        and _payload_state(payload, native_tool_calls=native_tool_calls,
+                                           bound_tool_progress=bound_tool_progress)
+                        != payload_binding):
                     raise _Failure("request_changed")
 
             def check():
@@ -255,13 +357,30 @@ class ChatCompletionsInferenceProvider:
             if bound.instructions:
                 messages.insert(0, {"role": "system", "content": bound.instructions})
             payload = {"model": model, "messages": messages, "n": 1, "stream": False}
-            if structured_tool_output or hermes_context:
+            for name, (_, value) in zip(_GENERATION_FIELDS, generation, strict=True):
+                if value is not None:
+                    payload[name] = value
+            if native_tool_calls:
+                from inference_service.native_tool_format import native_tool_payload
+
+                try:
+                    if len(bound.messages) != 1 or bound.messages[0].role != "user":
+                        raise ValueError
+                    payload.update(native_tool_payload(bound.messages[0].content))
+                except (ValueError, TypeError, RecursionError):
+                    raise _Failure("invalid_request_payload") from None
+            elif structured_tool_output or hermes_context:
                 try:
                     if len(bound.messages) != 1 or bound.messages[0].role != "user":
                         raise ValueError
                     kinds = tool_loop_request_kinds(bound.messages[0].content)
+                    grounded = tool_loop_grounded_recall(bound.messages[0].content)
+                    if grounded and not structured_tool_output:
+                        raise ValueError
                     if structured_tool_output:
-                        payload["response_format"] = tool_loop_response_format(kinds)
+                        payload["response_format"] = tool_loop_response_format(
+                            kinds, grounded_recall=grounded,
+                        )
                     if hermes_context:
                         from inference_service.hermes_context import replay_host_context
 
@@ -269,7 +388,15 @@ class ChatCompletionsInferenceProvider:
                         payload["messages"] = ([messages[0]] if bound.instructions else []) + replay
                 except ValueError:
                     raise _Failure("invalid_request_payload") from None
-            payload_binding = _payload_state(payload)
+            if bound_tool_progress:
+                from inference_service.progress_schema import progress_response_format
+
+                try:
+                    payload["response_format"] = progress_response_format(payload["messages"])
+                except (ValueError, TypeError, KeyError, RecursionError):
+                    raise _Failure("invalid_request_payload") from None
+            payload_binding = _payload_state(payload, native_tool_calls=native_tool_calls,
+                                             bound_tool_progress=bound_tool_progress)
             raw = transport(payload, timeout_seconds=check(), cancellation=token)
             check()
             if type(raw) is not bytes or not 1 <= len(raw) <= response_limit:
@@ -281,7 +408,10 @@ class ChatCompletionsInferenceProvider:
             except (ValueError, TypeError, UnicodeError, RecursionError, OverflowError):
                 raise _Failure("malformed_response") from None
             check()
-            text, usage = self._completed(response, bound.max_output_chars, model)
+            text, usage = self._completed(
+                response, bound.max_output_chars, model,
+                native_context=bound.messages[0].content if native_tool_calls else None,
+            )
             check()
             observe("provider_parse_complete")
             result = InferenceResult(**values, status="completed", text=text,
@@ -305,6 +435,8 @@ class ChatCompletionsInferenceProvider:
                      "output_tokens": value.output_tokens}
             if previous_status is not None:
                 event.update(supersedes_previous=True, previous_status=previous_status)
+            if native_tool_calls:
+                event["native_tool_calls_requested"] = True
             try:
                 telemetry(event)
             except Exception:
@@ -330,7 +462,7 @@ class ChatCompletionsInferenceProvider:
         return result
 
     @staticmethod
-    def _completed(response, limit, model):
+    def _completed(response, limit, model, *, native_context=None):
         if (type(response) is not dict or response.get("object") != "chat.completion"
                 or type(response.get("id")) is not str or not 1 <= len(response["id"]) <= 256
                 or any(not 33 <= ord(c) <= 126 for c in response["id"])
@@ -348,15 +480,17 @@ class ChatCompletionsInferenceProvider:
             raise _Failure("unsupported_output")
         if type(choice.get("index")) is not int or choice["index"] != 0:
             raise _Failure("malformed_completion")
-        if choice.get("finish_reason") != "stop":
+        if native_context is None and choice.get("finish_reason") != "stop":
             raise _Failure("response_incomplete")
         message = choice.get("message")
         if (type(message) is not dict or message.get("role") != "assistant"
-                or "tool_calls" in message or "function_call" in message
+                or (native_context is None and "tool_calls" in message)
+                or "function_call" in message
                 or message.get("refusal") is not None
                 or message.get("audio") is not None):
             raise _Failure("unsupported_output")
-        text = message.get("content")
+        text = (message.get("content") if native_context is None else
+                _native_proposal(message, choice.get("finish_reason"), native_context))
         if type(text) is not str or not text.strip():
             raise _Failure("empty_output")
         if len(text) > limit:

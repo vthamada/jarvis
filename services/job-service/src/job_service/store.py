@@ -25,12 +25,14 @@ JobStatus = Literal[
 FixtureOutcome = Literal["succeeded", "failed", "needs_decision"]
 CORE_TASK = "core:assist_only"
 DURABLE_CORE_TASK = "core:durable_assist_only"
+REPORT_CHANGE_TASK = "report-change:check"
 CODE_FIXTURE_TASKS = frozenset(
     "code-fixture:" + scenario for scenario in ("baseline", "candidate", "isolation", "timeout")
 )
-_TASKS = {"fixture:success", "fixture:failure", "fixture:needs_decision", CORE_TASK,
-          DURABLE_CORE_TASK,
-          *CODE_FIXTURE_TASKS}
+_METADATA_TASKS = frozenset({CORE_TASK, DURABLE_CORE_TASK, REPORT_CHANGE_TASK})
+_ONE_SHOT_TASKS = frozenset({CORE_TASK, REPORT_CHANGE_TASK, *CODE_FIXTURE_TASKS})
+_TASKS = {"fixture:success", "fixture:failure", "fixture:needs_decision", DURABLE_CORE_TASK,
+          *_ONE_SHOT_TASKS}
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
 
 
@@ -98,6 +100,12 @@ class JobSpec:
             or not re.fullmatch(r"input-[a-f0-9]{64}", self.approved_step_ref)
         ):
             raise JobStoreError("invalid_durable_core_binding")
+        if self.task_ref == REPORT_CHANGE_TASK and (
+            self.max_attempts != 1
+            or self.responsibility_ref != "report-change-check"
+            or not re.fullmatch(r"report-[a-f0-9]{64}", self.approved_step_ref)
+        ):
+            raise JobStoreError("invalid_report_change_binding")
         if self.task_ref in CODE_FIXTURE_TASKS and (
             self.max_attempts != 1
             or self.responsibility_ref != "code-fixture-pilot"
@@ -164,7 +172,7 @@ class JobSnapshot:
     def telemetry(self) -> dict[str, object]:
         return {
             "event": "job_state"
-            if self.spec.task_ref in {CORE_TASK, DURABLE_CORE_TASK} else "fixture_job_state",
+            if self.spec.task_ref in _METADATA_TASKS else "fixture_job_state",
             "status": self.status,
             "version": self.version,
             "fencing": self.fencing,
@@ -173,7 +181,7 @@ class JobSnapshot:
             "lease_present": self.lease_until is not None,
             "last_outcome": self.last_outcome,
             "evidence_mode": "metadata_ledger"
-            if self.spec.task_ref in {CORE_TASK, DURABLE_CORE_TASK} else "fixture",
+            if self.spec.task_ref in _METADATA_TASKS else "fixture",
             "action_authority": False,
             "automatic_execution": False,
         }
@@ -372,10 +380,8 @@ class SqliteJobStore:
                 raise JobStoreError("durable_core_api_required")
             if row["status"] not in {"registered", "running"}:
                 return None
-            # Core may have canonical memory; Docker may have started an effect.
-            # Neither unfinished one-shot task is safe to replay after restart.
-            if (row["task_ref"] == CORE_TASK or row["task_ref"] in CODE_FIXTURE_TASKS
-                    ) and row["status"] == "running":
+            # Do not replay an unfinished, explicitly one-shot task after restart.
+            if row["task_ref"] in _ONE_SHOT_TASKS and row["status"] == "running":
                 if now >= row["lease_until"]:
                     self._stop(db, job_id, "needs_decision", "needs_decision", now)
                 return None
@@ -473,9 +479,8 @@ class SqliteJobStore:
             now = self._now()
             row = self._row(db, job_id, actor_ref, session_ref)
             self._cas(row, expected_version, now)
-            if (row["task_ref"] not in {CORE_TASK, DURABLE_CORE_TASK}
-                    and row["task_ref"] not in CODE_FIXTURE_TASKS
-                    ) or row["status"] not in {"registered", "running"}:
+            if (row["task_ref"] not in _ONE_SHOT_TASKS and row["task_ref"] != DURABLE_CORE_TASK
+                    or row["status"] not in {"registered", "running"}):
                 raise JobStoreError("invalid_pause_state")
             self._stop(db, job_id, "needs_decision", "needs_decision", now)
             return self._snapshot(self._row(db, job_id, actor_ref, session_ref))
@@ -505,6 +510,8 @@ class SqliteJobStore:
                 raise JobStoreError("core_replay_refused")
             if row["task_ref"] in CODE_FIXTURE_TASKS:
                 raise JobStoreError("code_fixture_replay_refused")
+            if row["task_ref"] == REPORT_CHANGE_TASK:
+                raise JobStoreError("report_change_replay_refused")
             if row["status"] != "failed":
                 raise JobStoreError("invalid_retry_state")
             if row["attempts"] >= row["max_attempts"]:

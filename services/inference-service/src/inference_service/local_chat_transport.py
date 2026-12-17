@@ -82,29 +82,63 @@ def _endpoint(value: str) -> tuple[str, int, int, str]:
         raise ValueError("invalid_local_chat_endpoint") from None
 
 
-def _request_bytes(payload: object, limit: int) -> bytes:
+def _request_bytes(payload: object, limit: int, *, native_tool_calls: bool = False,
+                   bound_tool_progress: bool = False) -> bytes:
     fields = {"model", "messages", "n", "stream"}
-    if (type(payload) is not dict or set(payload) not in (fields, fields | {"response_format"})
+    native_fields = {"tools", "tool_choice", "parallel_tool_calls"}
+    if (type(native_tool_calls) is not bool or type(bound_tool_progress) is not bool
+            or (native_tool_calls and bound_tool_progress)):
+        raise LocalChatTransportError("invalid_request_payload")
+    if native_tool_calls:
+        fields |= native_fields
+    optional = {"temperature", "top_p", "max_tokens"}
+    if not native_tool_calls:
+        optional.add("response_format")
+    if (type(payload) is not dict or any(type(key) is not str for key in payload)
+            or not fields <= set(payload) <= fields | optional
             or type(payload["model"]) is not str or not 1 <= len(payload["model"]) <= 160
             or any(not 33 <= ord(c) <= 126 for c in payload["model"])
             or "://" in payload["model"] or type(payload["n"]) is not int or payload["n"] != 1
             or payload["stream"] is not False):
         raise LocalChatTransportError("invalid_request_payload")
+    for name, upper in (("temperature", 2), ("top_p", 1)):
+        if name in payload and (not _number(payload[name]) or not 0 <= payload[name] <= upper):
+            raise LocalChatTransportError("invalid_request_payload")
+    if "max_tokens" in payload and (type(payload["max_tokens"]) is not int
+                                    or not 1 <= payload["max_tokens"] <= 4096):
+        raise LocalChatTransportError("invalid_request_payload")
+    if bound_tool_progress and "response_format" not in payload:
+        raise LocalChatTransportError("invalid_request_payload")
     if "response_format" in payload:
         try:
-            tool_loop_format_state(payload["response_format"])
+            if bound_tool_progress:
+                from inference_service.progress_schema import progress_format_state
+
+                progress_format_state(payload["response_format"], payload["messages"])
+            else:
+                tool_loop_format_state(payload["response_format"])
         except (ValueError, TypeError, RecursionError):
             raise LocalChatTransportError("invalid_request_payload") from None
     messages = payload["messages"]
     if type(messages) is not list or not 1 <= len(messages) <= 33:
         raise LocalChatTransportError("invalid_request_payload")
-    for index, message in enumerate(messages):
-        if (type(message) is not dict or set(message) != {"role", "content"}
-                or message["role"] not in {"user", "assistant", "system"}
-                or (message["role"] == "system" and index != 0)
-                or type(message["content"]) is not str or not message["content"].strip()
-                or len(message["content"]) > 32_000 or "\x00" in message["content"]):
-            raise LocalChatTransportError("invalid_request_payload")
+    if native_tool_calls:
+        from inference_service.native_tool_format import native_tool_payload_state
+
+        try:
+            native_tool_payload_state({
+                key: payload[key] for key in native_fields | {"messages"}
+            })
+        except (ValueError, TypeError, KeyError, UnicodeError, RecursionError, OverflowError):
+            raise LocalChatTransportError("invalid_request_payload") from None
+    else:
+        for index, message in enumerate(messages):
+            if (type(message) is not dict or set(message) != {"role", "content"}
+                    or message["role"] not in {"user", "assistant", "system"}
+                    or (message["role"] == "system" and index != 0)
+                    or type(message["content"]) is not str or not message["content"].strip()
+                    or len(message["content"]) > 32_000 or "\x00" in message["content"]):
+                raise LocalChatTransportError("invalid_request_payload")
     try:
         raw = json.dumps(payload, ensure_ascii=False, allow_nan=False,
                          separators=(",", ":")).encode("utf-8", errors="strict")
@@ -226,6 +260,8 @@ class LocalChatHttpTransport:
     A custom clock is a trusted deterministic seam, not evidence of live timing.
     Phase diagnostics are opt-in and reset their origin per call. Body framing
     completion is not response acceptance: peer EOF remains mandatory.
+    Native function-call wire fields require a separate host opt-in; default
+    instances still refuse tools and tool-result messages before socket I/O.
     """
 
     def __init__(
@@ -233,6 +269,8 @@ class LocalChatHttpTransport:
         max_response_bytes: int = 1_048_576, max_header_bytes: int = 16_384,
         clock: Callable[[], float] = monotonic,
         phase_observer: Callable[[dict[str, object]], None] | None = None,
+        native_tool_calls: bool = False,
+        bound_tool_progress: bool = False,
     ) -> None:
         self._host, self._port, self._family, self._authority = _endpoint(endpoint)
         for value, bound in ((max_request_bytes, 524_288), (max_response_bytes, 2_097_152),
@@ -243,14 +281,20 @@ class LocalChatHttpTransport:
             raise ValueError("invalid_local_chat_clock")
         if phase_observer is not None and not callable(phase_observer):
             raise ValueError("invalid_local_chat_phase_observer")
+        if type(native_tool_calls) is not bool:
+            raise ValueError("invalid_local_chat_native_tool_calls")
+        if (type(bound_tool_progress) is not bool or (native_tool_calls and bound_tool_progress)):
+            raise ValueError("invalid_local_chat_bound_tool_progress")
         self._max_request = max_request_bytes
         self._max_response = max_response_bytes
         self._max_headers = max_header_bytes
         self._clock = clock
         self._phase_observer = phase_observer
+        self._native_tool_calls = native_tool_calls
+        self._bound_tool_progress = bound_tool_progress
         self._initial = (self._host, self._port, self._family, self._authority,
                          max_request_bytes, max_response_bytes, max_header_bytes, clock,
-                         phase_observer)
+                         phase_observer, native_tool_calls, bound_tool_progress)
 
     def _fence(self, snapshot):
         current = (self._host, self._port, self._family, self._authority,
@@ -258,7 +302,11 @@ class LocalChatHttpTransport:
         if (self._initial is not snapshot
                 or any(type(value) is not type(expected) or value != expected
                        for value, expected in zip(current, snapshot[:7], strict=True))
-                or self._clock is not snapshot[7] or self._phase_observer is not snapshot[8]):
+                or self._clock is not snapshot[7] or self._phase_observer is not snapshot[8]
+                or type(self._native_tool_calls) is not bool
+                or self._native_tool_calls != snapshot[9]
+                or type(self._bound_tool_progress) is not bool
+                or self._bound_tool_progress != snapshot[10]):
             raise LocalChatTransportError("configuration_changed")
 
     def __call__(self, payload: dict[str, object], *, timeout_seconds: float,
@@ -272,7 +320,7 @@ class LocalChatHttpTransport:
             snapshot = self._initial
             self._fence(snapshot)
             (host, port, family, authority, request_limit, response_limit,
-             header_limit, clock, phase_observer) = snapshot
+             header_limit, clock, phase_observer, native_tool_calls, bound_tool_progress) = snapshot
             start = clock()
             if not _number(start):
                 raise LocalChatTransportError("invalid_clock")
@@ -306,7 +354,8 @@ class LocalChatHttpTransport:
                 check()
 
             check()
-            body = _request_bytes(payload, request_limit)
+            body = _request_bytes(payload, request_limit, native_tool_calls=native_tool_calls,
+                                  bound_tool_progress=bound_tool_progress)
             check()
             headers = (f"POST {_PATH} HTTP/1.1\r\nHost: {authority}\r\n"
                        "Content-Type: application/json\r\nAccept: application/json\r\n"

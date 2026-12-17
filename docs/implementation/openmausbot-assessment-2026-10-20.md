@@ -1,5 +1,12 @@
 # OpenMausBot: avaliação para o JARVIS
 
+Continuidade documental em 2026-10-27: a
+[comparação com OpenBot Nightly e CopilotKit](agent-workspaces-comparison-2026-10-27.md)
+acrescenta seleção de componentes, licenças e voz atual. A análise fixada abaixo
+permanece histórica; o reuso opt-in posterior de protocolo é registrado no
+[runbook de 25/10](../operations/native-tool-reuse-2026-10-25.md). Não confundir
+essa adaptação existente com nova integração decorrente do estudo comparativo.
+
 Data: 2026-10-20. Classificação: **usar como referência**, com candidatos a
 absorção posterior. Nenhuma capability foi promovida por este estudo.
 

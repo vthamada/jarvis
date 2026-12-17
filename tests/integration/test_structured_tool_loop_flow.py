@@ -92,7 +92,7 @@ def test_server_ignoring_schema_cannot_bypass_core_or_trigger_repair(tmp_path, p
     assert not any(event.event_name == "model_tool_loop_tool_observed" for event in events)
 
 
-def test_structured_schema_follows_core_phase_until_final_only_after_three_reads(tmp_path):
+def test_final_only_generation_after_coverage_does_not_restrict_native_core_reads(tmp_path):
     report = tmp_path / "phase-selected.txt"
     report.write_text(REPORT, encoding="utf-8")
     proposals = [
@@ -115,7 +115,10 @@ def test_structured_schema_follows_core_phase_until_final_only_after_three_reads
             progress = json.loads(request["messages"][-1]["content"])["continuation"]
             assert progress["allowed_response_kinds"] == expected
             branches = request["response_format"]["json_schema"]["schema"]["anyOf"]
-            assert [branch["properties"]["kind"]["enum"][0] for branch in branches] == expected
+            # This scripted endpoint ignores the final-only generation hint.
+            # A valid extra read remains governed by native policy and budget.
+            generation = ["tool_call"] if progress["step"] == 1 else ["final"]
+            assert [branch["properties"]["kind"]["enum"][0] for branch in branches] == generation
 
     core = _isolated_core(tmp_path / "runtime")
     rows = core.memory_service.repository.fetch_recent_turns(SESSION, 10)

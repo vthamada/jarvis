@@ -70,6 +70,16 @@ test("construction and recovered finals are inert; microphone and network requir
   s.core("completed", { ticket, result: result() }); assert.equal(s.calls.length, 0);
   assert.equal(await s.voice.startCapture(), false); s.voice.dispose();
 });
+test("GET-only session restoration never speaks even with a previously armed auto-speak", async () => {
+  const s = scene([reply(config())]); await s.initialize();
+  s.voice.setAutoSpeak(true); assert.equal(await s.voice.arm(), true);
+  s.core("connecting"); s.core("waiting", { ticket }); s.core("completed", { ticket, result: result() });
+  await flush();
+  assert.equal(s.calls.length, 1); assert.equal(s.sources.length, 0); assert.equal(s.capture.starts, 0);
+  s.voice.pageHide(); s.voice.refresh(); s.core("connecting");
+  s.core("waiting", { ticket }); s.core("completed", { ticket, result: result() }); await flush();
+  assert.equal(s.voice.getState().autoSpeak, false); assert.equal(s.calls.length, 1); s.voice.dispose();
+});
 test("explicit config is session-bound and no disabled capability requests a microphone", async () => {
   const s = scene([reply(config({ asr_enabled: false, tts_enabled: false, engine: null }))]);
   await s.initialize(); assert.deepEqual(s.calls.map(({ path }) => path), ["/api/voice/config"]);
@@ -123,11 +133,22 @@ test("silent synthesized PCM never manufactures amplitude", async () => {
   assert.equal(s.voice.getLevel(), 0); s.voice.cancel(); assert.equal(s.voice.getLevel(), 0); s.voice.dispose();
 });
 for (const changes of [{ governance_decision: "block" }, { governance_decision: "defer_for_validation" },
-  { authority: "admin" }, { evidence_mode: "fixture" }, { response_text: " " }])
+  { authority: "admin" }, { evidence_mode: "fixture" }, { response_text: " " },
+  { dialogue_tools_status: "not_completed" }, { dialogue_tools_status: "accepted" }])
   test(`non-eligible canonical result never speaks ${JSON.stringify(changes)}`, async () => {
     const s = scene([reply(config())]); await s.initialize(); s.voice.setAutoSpeak(true);
     s.complete({ result: result(changes) }); await flush(); assert.equal(s.calls.length, 1); s.voice.dispose();
   });
+
+test("unified completed tool dialogue requests speech by ticket only, never tool/recall text", async () => {
+  const s = scene([reply(config()), reply(job("speech"), 202), reply(wav())]);
+  await s.initialize(); s.voice.setAutoSpeak(true);
+  s.complete({ result: result({ dialogue_tools_status: "completed", dialogue_tools_reply_kind: "report_analysis" }) });
+  await flush(); await flush();
+  assert.deepEqual(s.calls[1].body, { ticket, consent: true });
+  assert.equal(s.voice.getState().status, "playing");
+  assert.ok(!JSON.stringify(s.calls).includes("Final canônica")); s.voice.dispose();
+});
 test("enabling, duplicate render, recovery, and a stopped submission never replay a final", async () => {
   const s = scene([reply(config())]); await s.initialize();
   s.complete(); s.voice.setAutoSpeak(true); s.core("completed", { ticket, result: result() });
@@ -227,4 +248,67 @@ test("recovery waiting and an unrelated ticket stop prior narration without rear
     s.core("completed", { ticket: changed ? secondTicket : ticket, result: result() }); await flush();
     assert.equal(s.calls.length, 3); s.voice.dispose();
   }
+});
+
+for (const interruption of ["stop", "hide-show", "mute-unmute"])
+  test(`${interruption} suppresses the pending final even across duplicate Core renders`, async () => {
+    const s = scene([reply(config()), reply(job("speech"), 202), reply(wav())]);
+    await s.initialize(); s.voice.setAutoSpeak(true);
+    s.core("submitting", { ticket });
+    if (interruption === "hide-show") {
+      s.document.hidden = true; s.document.dispatch("visibilitychange");
+      s.document.hidden = false; s.document.dispatch("visibilitychange");
+    } else if (interruption === "mute-unmute") {
+      s.voice.setAutoSpeak(false); s.voice.setAutoSpeak(true);
+    } else s.voice.cancel();
+    // An unrelated UI render may republish the same submitting state.
+    s.core("submitting", { ticket });
+    s.core("waiting", { ticket }); s.core("completed", { ticket, result: result() });
+    assert.deepEqual(s.calls.map(({ path }) => path), ["/api/voice/config"]);
+    assert.equal(s.voice.getLevel(), 0);
+    assert.equal(s.voice.getState().pendingSpeech, false);
+    assert.equal(s.voice.getState().autoSpeak, true);
+    // Opt-in remains valid for a genuinely new submission.
+    s.core("submitting");
+    s.core("submitting", { ticket: secondTicket });
+    s.core("waiting", { ticket: secondTicket });
+    s.core("completed", { ticket: secondTicket, result: result() });
+    await flush();
+    assert.deepEqual(s.calls.find(({ path }) => path === "/api/voice/speech")?.body,
+      { ticket: secondTicket, consent: true });
+    assert.equal(s.sources[0].starts, 1); s.voice.dispose();
+  });
+
+test("stopping before ticket issuance keeps delayed issuance and completion silent", async () => {
+  const s = scene([reply(config())]); await s.initialize(); s.voice.setAutoSpeak(true);
+  s.core("submitting");
+  assert.equal(s.voice.getState().pendingSpeech, true);
+  s.voice.cancel();
+  s.core("submitting", { ticket }); s.core("waiting", { ticket });
+  s.core("completed", { ticket, result: result() });
+  assert.deepEqual(s.calls.map(({ path }) => path), ["/api/voice/config"]);
+  assert.equal(s.voice.getState().pendingSpeech, false); s.voice.dispose();
+});
+
+test("enabling automatic speech during an unarmed submission applies only to the next turn", async () => {
+  const s = scene([reply(config())]); await s.initialize();
+  s.core("submitting"); s.core("submitting", { ticket }); s.core("waiting", { ticket });
+  s.voice.setAutoSpeak(true);
+  assert.equal(s.voice.getState().pendingSpeech, false);
+  s.core("completed", { ticket, result: result() });
+  assert.deepEqual(s.calls.map(({ path }) => path), ["/api/voice/config"]);
+  assert.equal(s.voice.getState().autoSpeak, true); s.voice.dispose();
+});
+
+test("stopping on audio-ready retires the WAV before a WebAudio source starts", async () => {
+  let voice;
+  const s = scene([reply(config()), reply(job("speech"), 202), reply(wav())], {
+    onState(state) { if (state.status === "audio_ready") voice.cancel(); },
+  });
+  voice = s.voice; await s.initialize(); s.voice.setAutoSpeak(true); await s.voice.arm();
+  s.complete(); await flush();
+  assert.equal(s.sources.length, 0);
+  assert.equal(s.voice.getState().audioReady, false);
+  assert.equal(s.voice.getLevel(), 0);
+  assert.equal(s.contexts[0].state, "closed"); s.voice.dispose();
 });

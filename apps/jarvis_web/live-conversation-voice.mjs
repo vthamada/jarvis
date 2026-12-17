@@ -54,6 +54,7 @@ export function createConversationVoice({
     throw new Error("invalid_voice_options");
   let disposed = false, suspended = false, generation = 0, config = null, autoSpeak = false;
   let status = "idle", errorCode = null, abort = null, timer = null, activeJob = null, candidate = null;
+  let awaitingSpeechTicket = false;
   let context = null, audioReady = false, playing = false, playbackState = "empty", pendingAudio = null;
   const audioWaiters = new Set();
   let core = { paired: false, sessionRef: null, status: "disconnected", ticket: null };
@@ -63,7 +64,8 @@ export function createConversationVoice({
   const available = () => !disposed && !suspended && !host.document?.hidden && validSession();
   const getState = () => Object.freeze({ status, errorCode, autoSpeak,
     asrEnabled: config?.asr_enabled === true, ttsEnabled: config?.tts_enabled === true,
-    engine: config?.engine ?? null, captureStatus: mic.getState?.().status ?? "idle", audioReady });
+    engine: config?.engine ?? null, captureStatus: mic.getState?.().status ?? "idle", audioReady,
+    pendingSpeech: available() && (awaitingSpeechTicket || candidate !== null) });
   function emit(next = status, code = null) {
     if (disposed) return;
     status = next; errorCode = code; safely(() => onState(getState()));
@@ -100,6 +102,7 @@ export function createConversationVoice({
   function cancel({ keepUnusedArm = false } = {}) {
     if (disposed) return;
     const job = activeJob, sessionRef = core.sessionRef;
+    awaitingSpeechTicket = false; candidate = null;
     generation++; abort?.abort(); abort = null;
     for (const resolve of audioWaiters) resolve(false);
     audioWaiters.clear();
@@ -113,7 +116,7 @@ export function createConversationVoice({
     audioReady = false; playing = false; playbackState = "empty"; pendingAudio = null;
     cancelJob(job, sessionRef); emit("idle");
   }
-  function clear() { cancel(); config = null; autoSpeak = false; candidate = null; emit("idle"); }
+  function clear() { cancel(); config = null; autoSpeak = false; emit("idle"); }
   function begin(next, keepUnusedArm = false) {
     cancel({ keepUnusedArm }); const token = ++generation, sessionRef = core.sessionRef;
     const controller = new AbortController(); abort = controller;
@@ -240,12 +243,13 @@ export function createConversationVoice({
   }
   async function playPending() {
     if (!available() || !audioReady || playing || !["ready", "error"].includes(playbackState)) return false;
+    const token = generation;
     if (playbackState === "error") {
-      const buffer = pendingAudio, token = generation;
+      const buffer = pendingAudio;
       if (!buffer || !await playback.selectFile({ size: buffer.byteLength, arrayBuffer: async () => buffer }) ||
           token !== generation || !available()) return false;
     }
-    return audioWait(playback.play(), generation);
+    return audioWait(playback.play(), token);
   }
   async function speak(ticket) {
     const operation = begin("synthesizing", true);
@@ -259,8 +263,11 @@ export function createConversationVoice({
       operation.check();
       const buffer = audio.value;
       if (!await playback.selectFile({ size: buffer.byteLength, arrayBuffer: async () => buffer })) fail("voice_invalid");
-      operation.check(); pendingAudio = buffer; audioReady = true; operation.done(); emit("audio_ready");
-      return await audioWait(playback.play(), generation);
+      operation.check();
+      const token = generation;
+      pendingAudio = buffer; audioReady = true; operation.done(); emit("audio_ready");
+      operation.check();
+      return await audioWait(playback.play(), token);
     } catch (error) { operation.error(error); return false; }
   }
   function updateCore(next = {}) {
@@ -274,19 +281,30 @@ export function createConversationVoice({
     if (next.status !== "submitting" && (previous.ticket !== core.ticket ||
         (next.status === "waiting" && candidate !== core.ticket) ||
         (next.status === "ready" && previous.status !== "ready"))) {
-      candidate = null; cancel();
+      cancel();
     }
     if (next.status === "submitting") {
-      if (previous.status !== "submitting" || previous.ticket !== next.ticket) cancel({ keepUnusedArm: true });
-      candidate = typeof next.ticket === "string" && TICKET.test(next.ticket) ? next.ticket : null;
+      if (previous.status !== "submitting") {
+        cancel({ keepUnusedArm: true });
+        // A fresh submission publishes once before issuance and again with its
+        // ticket. Observe opt-in on entry; duplicate renders cannot re-arm a
+        // submission retired by stop, mute or visibility change.
+        awaitingSpeechTicket = (core.ticket === null || previous.ticket !== core.ticket) &&
+          autoSpeak && config?.tts_enabled === true && available();
+      } else if (previous.ticket !== null && previous.ticket !== core.ticket) cancel();
+      if (awaitingSpeechTicket && typeof core.ticket === "string" && TICKET.test(core.ticket)) {
+        candidate = core.ticket; awaitingSpeechTicket = false;
+      }
     } else if (["stopped", "failed", "disconnected", "error", "connecting"].includes(next.status)) {
-      candidate = null; cancel();
+      cancel();
     } else if (next.status === "completed") {
       const eligible = candidate !== null && candidate === next.ticket;
-      candidate = null;
+      candidate = null; awaitingSpeechTicket = false;
       const result = next.result;
       if (eligible && autoSpeak && config?.tts_enabled && available() &&
           result?.governance_decision === "allow" && result.evidence_mode === "core_local" &&
+          (!Object.hasOwn(result, "dialogue_status") || result.dialogue_status === "completed") &&
+          (!Object.hasOwn(result, "dialogue_tools_status") || result.dialogue_tools_status === "completed") &&
           result.authority === "none" && typeof result.response_text === "string" && result.response_text.trim()) {
         void speak(next.ticket);
       }
@@ -297,7 +315,9 @@ export function createConversationVoice({
   host.document?.addEventListener?.("visibilitychange", visibility);
   return Object.freeze({ initialize, updateCore, startCapture, finishCapture, playPending, arm, unlockPlayback: arm,
     setAutoSpeak(value) { if (disposed) return; autoSpeak = value === true && available() && config?.tts_enabled === true;
-      if (!autoSpeak && ["synthesizing", "starting_audio", "playing", "audio_ready"].includes(status)) cancel(); emit(); },
+      if (!autoSpeak && (awaitingSpeechTicket || candidate !== null || audioReady ||
+          ["synthesizing", "starting_audio", "playing"].includes(status))) cancel();
+      emit(); },
     getState, getLevel: () => !available() || !playing ? 0 : playback.getLevel(), cancel, clear,
     pageHide() { if (disposed) return; clear(); suspended = true; },
     refresh() { if (!disposed) { suspended = false; emit(); } },

@@ -35,8 +35,8 @@ enquanto ha saldo; nao ha nova proibicao de releitura ou reparo automatico.
 Mantidos sem relaxamento: maximo tres ferramentas/quatro inferencias por turno,
 deadline120s maximo, escopo selecionado, dupla checagem Governance, fingerprint,
 cancelamento/elegibilidade, JSON estrito, leitura nova e citacao exata. ID
-repetido e estouro de budget continuam recusas terminais, sem repair, reprompt,
-fallback ou conversao de tool_call em final. A final segue sintese e memoria
+repetido e propostas fora do saldo continuam recusas terminais, sem repair,
+reprompt, fallback ou conversao de tool_call em final. A final segue sintese e memoria
 canonicas do Core. Nao ha consolidacao, resumption duravel ou novo store.
 
 Historico continua default off e bounded, como no
@@ -45,6 +45,24 @@ Instrucoes agora explicitam que uma preferencia conversacional anterior pode
 ajudar a responder a pergunta atual, nunca autorizar acao ou sobrepor policy.
 Anexos generativos continuam excluidos da projecao: nao promete lembrar
 literalmente a resposta gerada anterior.
+
+### Reserva de contexto e relevância — 2026-11-22
+
+O limite agregado de 30.000 caracteres permanece. Cada leitura só é oferecida
+se a final seguinte couber com uma observação de tamanho máximo. O cálculo inclui
+o envelope, os IDs, o histórico e os dados de agente/recall quando presentes.
+A observação tem teto de 8.192 caracteres de origem e 16.384 na representação
+JSON do texto (sem as aspas externas). Se faltar folga, o host pede somente a
+final com as leituras já feitas, que continuam completas e citáveis. O catálogo
+não muda; uma leitura ainda não feita permanece em `unread_resource_ids`.
+Sem espaço para a primeira observação, não se chama o modelo nem a ferramenta.
+É uma reserva conservadora: pode finalizar antes do terceiro relatório mesmo
+quando um relatório curto adicional caberia. Não há retry nem truncamento.
+
+No avaliador de missões, o aceite lexical exige ao menos um termo comum com os
+valores originais (`ref` ou `text`) de uma fonte. A presença do termo apenas nas
+chaves do wrapper não basta. O filtro não busca relevância semântica, não concede
+autoridade e não altera o bundle confirmado usado pelo Core.
 
 ## Verificacao deterministica e revisao
 

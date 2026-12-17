@@ -54,13 +54,16 @@ export function createParticleSphere(canvas, {
     level = staticFrame ? 0 : smoothEnvelope(level, target, seconds);
     canvas.setAttribute?.("data-visual-level", String(Math.round(level * 1000) / 1000));
     canvas.setAttribute?.("data-visual-mode", mode);
-    const t = staticFrame ? 0 : phase, deformation = 0.017 + level * 0.1;
-    const rotation = t * 0.075, cos = Math.cos(rotation), sin = Math.sin(rotation);
-    const tint = mode === "error" ? "255,151,90" : "22,204,255";
+    const t = staticFrame ? 0 : phase;
+    const thinking = mode === "thinking" && !staticFrame;
+    const pulse = thinking ? 0.5 + 0.5 * Math.sin(t * 2.6) : 0;
+    const deformation = 0.017 + level * 0.1 + pulse * 0.022;
+    const rotation = t * (thinking ? 0.22 : 0.075), cos = Math.cos(rotation), sin = Math.sin(rotation);
+    const tint = mode === "error" ? "255,151,90" : mode === "thinking" ? "58,224,255" : "22,204,255";
     const color = (opacity, white = false) => `rgba(${white ? "219,253,255" : tint},${opacity})`;
     const glow = context.createRadialGradient(center, center, 0, center, center, radius * 1.42);
-    glow.addColorStop(0, color(0.46 + level * 0.15)); glow.addColorStop(0.2, color(0.13));
-    glow.addColorStop(0.48, color(0.075)); glow.addColorStop(0.65, color(0.18));
+    glow.addColorStop(0, color(Math.min(1, 0.46 + level * 0.15 + pulse * 0.14))); glow.addColorStop(0.2, color(0.13 + pulse * 0.05));
+    glow.addColorStop(0.48, color(0.075 + pulse * 0.03)); glow.addColorStop(0.65, color(0.18 + pulse * 0.05));
     glow.addColorStop(0.73, color(0.08)); glow.addColorStop(1, color(0));
     context.fillStyle = glow; context.fillRect(0, 0, size, size);
 

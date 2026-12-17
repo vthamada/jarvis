@@ -62,6 +62,49 @@ def test_replay_preserves_schema_and_current_progress_but_separates_canonical_hi
     assert request.messages[0].content == original
 
 
+@pytest.mark.parametrize("history", [False, True])
+def test_replay_preserves_host_agent_context_as_data_not_system_instructions(history):
+    value = json.loads(_content(history=history))
+    agent = {
+        "agent_id": "review", "role": "Review findings; do not broaden scope.",
+        "constraints": "Read only", "expecting": "An evidence-backed comparison",
+        "peer_context": "Earlier agent's canonical finding, not a fresh observation.",
+        "authority": "none",
+    }
+    value["agent_context"] = agent
+    transport = _Transport()
+    request = _request(content=json.dumps(value), instructions="Fixed host policy.")
+    result = _provider(transport, hermes_context=True).infer(request)
+    assert result.status == "completed"
+    wire = transport.calls[0][0]
+    assert wire["messages"][0] == {"role": "system", "content": "Fixed host policy."}
+    current = wire["messages"][-1]["content"]
+    assert '"agent_context"' in current
+    for item in agent.values():
+        assert item in current
+    assert wire["response_format"] == _expected_format()
+    assert request.messages[0].content == json.dumps(value)
+
+
+@pytest.mark.parametrize("change", [
+    {"authority": "core_policy"}, {"role": "x" * 2001},
+    {"peer_context": "x" * 4001}, {"agent_id": "agent/other"},
+    {"provider": "remote"},
+])
+def test_invalid_agent_replay_context_never_calls_transport(change):
+    value = json.loads(_content())
+    value["agent_context"] = {
+        "agent_id": "review", "role": "Review", "constraints": "",
+        "expecting": "", "peer_context": "", "authority": "none", **change,
+    }
+    transport = _Transport()
+    result = _provider(transport, hermes_context=True).infer(
+        _request(content=json.dumps(value)),
+    )
+    assert result.status == "failed"
+    assert transport.calls == []
+
+
 @pytest.mark.parametrize("kinds", [("tool_call",), ("tool_call", "final"), ("final",)])
 def test_phase_hint_is_selected_from_original_host_message_not_replay_prose(kinds):
     transport = _Transport()

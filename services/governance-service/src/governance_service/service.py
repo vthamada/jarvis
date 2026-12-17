@@ -2723,6 +2723,13 @@ class GovernanceService:
     def _decision_frame(plan: DeliberativePlanContract | None) -> str | None:
         if not plan:
             return None
+        if (plan.recommended_task_type == "conversational_reply"
+                and plan.capability_decision_selected_mode == "core_guidance_only"
+                and set(plan.capability_decision_selected_capabilities) <= {"core_reasoning"}
+                and plan.capability_decision_handoff_mode == "none"
+                and plan.capability_decision_tool_class is None
+                and plan.adapter_action_request is None and not plan.requires_human_validation):
+            return "conversation"
         if plan.recommended_task_type == "produce_analysis_brief":
             return "analysis"
         if plan.recommended_task_type == "draft_plan":
