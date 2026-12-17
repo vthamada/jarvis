@@ -11,7 +11,18 @@ from dataclasses import dataclass, field
 from threading import Event, RLock, Thread
 from uuid import uuid4
 
-from .contracts import TICKET_PATTERN, LocalWebRejected, SessionIdentity
+from .contracts import (
+    ADAPTIVE_DIALOGUE_SCHEMA,
+    CONVERSATION_SCHEMA,
+    DIALOGUE_SCHEMA,
+    DIALOGUE_TOOLS_SCHEMA,
+    TICKET_PATTERN,
+    LocalWebRejected,
+    SessionIdentity,
+)
+from .conversation_projection import conversation_narration
+from .dialogue_projection import dialogue_narration
+from .dialogue_tools_projection import dialogue_tools_narration
 from .voice_profile import LocalVoiceProfile, synthesize_bytes, transcribe_bytes
 
 MAX_CAPTURE_BYTES = 6 * 1024 * 1024
@@ -197,7 +208,7 @@ class LocalVoiceService:
                 _reject()
             if not self.config()["tts_enabled"]:
                 _reject("voice_disabled")
-            # Only server-owned completed final. Browser cannot choose narration text.
+            # Only a server-owned completed final. Browser cannot choose narration.
             try:
                 envelope = self._analysis.get_result(identity, ticket)
             except Exception:
@@ -210,7 +221,21 @@ class LocalVoiceService:
                     or result.get("evidence_mode") != "core_local"
                     or result.get("authority") != "none"):
                 _reject("voice_ticket_refused")
-            text = _text(result.get("response_text"), 6000)
+            schema = envelope.get("schema_version")
+            if schema in {DIALOGUE_SCHEMA, DIALOGUE_TOOLS_SCHEMA, ADAPTIVE_DIALOGUE_SCHEMA}:
+                narration = (dialogue_narration(result)
+                             if schema == DIALOGUE_SCHEMA else dialogue_tools_narration(
+                                 result, adaptive=schema == ADAPTIVE_DIALOGUE_SCHEMA,
+                             ))
+                if narration is None:
+                    _reject("voice_ticket_refused")
+                text = _text(narration, 6000)
+            else:
+                text = _text(result.get("response_text"), 6000)
+                if envelope.get("schema_version") == CONVERSATION_SCHEMA:
+                    narration = conversation_narration(result)
+                    if narration is not None:
+                        text = _text(narration, 6000)
             job, created = self._new(identity, "speech", consent, ticket)
             if created:
                 self._launch(job, text)

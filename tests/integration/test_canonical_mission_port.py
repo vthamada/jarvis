@@ -55,13 +55,41 @@ def test_repeated_binding_does_not_reuse_runtime_or_enter_core_again(tmp_path):
     assert control.snapshot()["core_turns"] == 1
 
 
+@pytest.mark.parametrize("term", ["sources", "ref", "text"])
+def test_serialization_labels_are_not_lexical_evidence(tmp_path, term):
+    class Model:
+        def infer(self, *_args, **_options):
+            pytest.fail("irrelevant source reached model synthesis")
+
+    control = CanonicalMissionTaskPort(
+        tmp_path, authorized=True, inference_port=Model(), model="test-model",
+    )
+    selected = request()
+    selected = replace(selected, brief=f"{selected.brief} Focus on {term}.",
+                       sources=(Source("a", "owner=Ada"),))
+    result = control.execute(selected)
+    assert result.status == "incomplete" and result.payload == b""
+    assert control.snapshot()["last_outcome"] == "source_relevance_missing"
+    assert control.snapshot()["core_turns"] == 0
+
+
+@pytest.mark.parametrize("source", [Source("text", "owner=Ada"), Source("a", "TEXT=Ada")])
+def test_same_word_counts_when_present_in_an_original_source_value(tmp_path, source):
+    control = CanonicalMissionTaskPort(tmp_path, authorized=True)
+    selected = request()
+    selected = replace(selected, brief=f"{selected.brief} Focus on text.", sources=(source,))
+    result = control.execute(selected)
+    assert result.status == "completed"
+    assert control.snapshot()["canonical_finals_verified"] == 1
+
+
 def test_event_drift_prevents_publishing_an_unverified_canonical_answer(tmp_path):
     def corrupting_factory(runtime):
         core = _isolated_core(runtime)
         handle = core.handle_input
 
-        def corrupt(contract):
-            response = handle(contract)
+        def corrupt(contract, **options):
+            response = handle(contract, **options)
             with sqlite3.connect(runtime / "events.db") as db:
                 db.execute("DELETE FROM internal_events WHERE event_name='memory_recorded'")
             return response
@@ -121,7 +149,7 @@ def test_keyboard_interrupt_propagates_instead_of_starting_later_missions(tmp_pa
     def factory(runtime):
         core = _isolated_core(runtime)
 
-        def interrupted(_contract):
+        def interrupted(_contract, **_options):
             raise KeyboardInterrupt()
 
         core.handle_input = interrupted

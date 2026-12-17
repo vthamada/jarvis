@@ -9,6 +9,7 @@ from shared.contracts import InputContract
 from .intent_scope import (
     MAX_ROUTING_CHARS,
     inspect_intent_scope,
+    is_simple_social_turn,
     keyword_hits,
     matching_keywords,
     normalize_routing_text,
@@ -95,9 +96,14 @@ class ExecutiveEngine:
 
     name = "executive-engine"
 
-    def direct(self, contract: InputContract) -> ExecutiveDirective:
+    def direct(
+        self, contract: InputContract, *, allow_social_turns: bool = False,
+        allow_brief_dialogue: bool = False,
+    ) -> ExecutiveDirective:
         """Return a directive for knowledge, deliberation, and operation routing."""
 
+        if type(allow_social_turns) is not bool or type(allow_brief_dialogue) is not bool:
+            raise ValueError("invalid_social_turn_option")
         scope = inspect_intent_scope(contract.content)
         lowered = scope.normalized
         planning_hits = keyword_hits(lowered, PLANNING_KEYWORDS)
@@ -117,13 +123,19 @@ class ExecutiveEngine:
             planning_hits=planning_hits,
             analysis_hits=analysis_hits,
         )
+        text_only = (allow_social_turns and scope.uncertainty is None
+                     and intent == "general_assistance" and not risk_markers
+                     and execution_hits == 0)
         ambiguity_reason = scope.uncertainty or self.ambiguity_reason(
             lowered,
             intent=intent,
             planning_hits=planning_hits,
             analysis_hits=analysis_hits,
             execution_hits=execution_hits,
+            allow_brief_dialogue=(text_only and allow_brief_dialogue and not scope.read_only),
         )
+        if text_only and is_simple_social_turn(contract.content):
+            ambiguity_reason = None
         requires_clarification = ambiguity_reason is not None
         preferred_response_mode = self.preferred_response_mode(
             intent=intent,
@@ -231,10 +243,12 @@ class ExecutiveEngine:
         planning_hits: int,
         analysis_hits: int,
         execution_hits: int,
+        allow_brief_dialogue: bool = False,
     ) -> str | None:
         if keyword_hits(lowered, AMBIGUOUS_KEYWORDS):
             return "objetivo insuficientemente especificado"
-        if intent == "general_assistance" and len(lowered.split()) <= 4:
+        if (not allow_brief_dialogue and intent == "general_assistance"
+                and len(lowered.split()) <= 4):
             return "pedido curto demais para orientar a resposta"
         if (
             intent == "planning"

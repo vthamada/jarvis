@@ -1,0 +1,40 @@
+JARVIS   /   Alpha privada   ·   Ensaio local
+Não redistribua. Confira o SHA-256 do ZIP por um canal independente ANTES de
+executar. O inventário interno detecta danos, não autentica o remetente.
+Extraia em uma pasta nova, curta e local. Use uma conta comum dedicada.
+Não forneça senhas, chaves, gravações ou dados reais.
+
+Windows x64: execute Verificar.cmd e depois Instalar.cmd. Python já incluído.
+Use Abrir.cmd ou %LOCALAPPDATA%\JarvisAlpha\JARVIS.cmd. Não use administrador.
+Linux: Python 3.11+ com SQLite, venv não necessário. No Arch Linux (x86_64),
+confira os pacotes python e sqlite. Use /usr/bin/python3 -I -S -c "import sqlite3"
+para testar. Não precisa de pip ou AUR. Com o ZIP extraído, sem sudo, em terminal:
+  sh verificar.sh
+  sh instalar.sh
+  sh abrir.sh
+Depois, mesmo sem o ZIP: sh "$HOME/.jarvis-alpha/jarvis"
+Exige diretório pessoal normal, local e de propriedade do usuário.
+
+O assistente funciona no terminal. 3 mostra os limites sem usar o modelo.
+1: Ollama local em 127.0.0.1:11434, qwen3:4b-instruct na revisão aprovada.
+2: LM Studio em 127.0.0.1:1234 com um modelo de conversa já carregado.
+Modelos não inclusos. Use apenas servidor local confiável sem encaminhamento.
+Confira as fontes e os limites antes de digitar INICIAR. Abra o endereço
+mostrado no navegador local e use o código temporário. Não compartilhe o código:
+ele dá acesso ao histórico da equipe. Para encerrar use Ctrl+C no terminal.
+Se o modelo ou a memória disponível não atenderem aos requisitos, a sessão
+poderá ser recusada. Não repita automaticamente nem altere permissões.
+
+Teste: "Meu exemplo se chama Ipê." Retome a conversa e pergunte o nome.
+Em nova conversa sem histórico, não deve saber. Para testar fontes, selecione
+os dois exemplos e peça uma cronologia sem publicar. Registre somente versão,
+etapa, tempo e erro, nunca o histórico, capturas pessoais ou código de acesso.
+
+Atualização: encerre o programa, verifique o novo ZIP e repita a instalação.
+Restaurar.cmd ou sh restaurar.sh volta à versão anterior se ela ainda existir.
+A reversão troca o código, não reverte o banco. Para desativar, feche o
+terminal. Não há serviço ou inicialização automática. Para remover o programa,
+após encerrar, mova apenas a pasta JarvisAlpha ou .jarvis-alpha para a Lixeira.
+Os dados ficam separados em JarvisPrivate\alpha-v1 (Local AppData do Windows)
+ou ~/.jarvis-private/alpha-v1. Não apague se quiser preservar suas conversas.
+Não exponha a porta à rede. Este pacote ainda não é uma versão pública.

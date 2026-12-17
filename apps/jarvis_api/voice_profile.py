@@ -89,7 +89,8 @@ def load_voice_profile(path: Path, workspace_root: Path) -> LocalVoiceProfile:
             required = {"engine", "reference_path", "model_dir", "python_executable"}
             optional = {"device", "sdk_source_dir", "timeout_seconds", "voice_profile",
                         "reference_start_seconds", "reference_duration_seconds",
-                        "reference_transcript", "transcript_confirmed", "seed"}
+                        "reference_transcript", "transcript_confirmed", "seed",
+                        "reuse_voice_prompt", "minimum_available_ram_bytes"}
             if not required <= set(value) or set(value) - required - optional:
                 raise ValueError("invalid_voice_profile")
             for key in required - {"engine"}:
@@ -163,7 +164,11 @@ def transcribe_bytes(config: LocalAsrConfig, raw: bytes, cancelled) -> str:
 
 
 def synthesize_bytes(config: LocalFinalTtsConfig, text: str, cancelled) -> bytes:
-    """Render the exact, already bound canonical final, with no Core dispatch."""
+    """Render the bound final; optional conditioning reuse lasts only this batch.
+
+    Configuration is host-owned. This does not keep a worker/model resident or
+    stream partial audio; the exact complete aggregate is still required.
+    """
     import hashlib
 
     from apps.jarvis_voice_lab.batch_audio import segment_text
@@ -171,6 +176,7 @@ def synthesize_bytes(config: LocalFinalTtsConfig, text: str, cancelled) -> bytes
 
     preflight_local_tts_config(config)
     chunks = segment_text(text)
+    reuse_options = {"reuse_voice_prompt": True} if config.reuse_voice_prompt else {}
     result = run_voice_lab_batch(
         engine=config.engine, authorized=True, reference_path=config.reference_path,
         text=text, model_dir=config.model_dir, python_executable=config.python_executable,
@@ -181,6 +187,7 @@ def synthesize_bytes(config: LocalFinalTtsConfig, text: str, cancelled) -> bytes
         reference_duration_seconds=config.reference_duration_seconds,
         reference_transcript=config.reference_transcript,
         transcript_confirmed=config.transcript_confirmed, seed=config.seed,
+        **reuse_options,
     )
     if (result.status != "completed" or result.part_count != len(chunks)
             or result.completed_parts != len(chunks)

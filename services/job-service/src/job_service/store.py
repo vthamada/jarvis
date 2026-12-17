@@ -25,12 +25,14 @@ JobStatus = Literal[
 FixtureOutcome = Literal["succeeded", "failed", "needs_decision"]
 CORE_TASK = "core:assist_only"
 DURABLE_CORE_TASK = "core:durable_assist_only"
+REPORT_CHANGE_TASK = "report-change:check"
 CODE_FIXTURE_TASKS = frozenset(
     "code-fixture:" + scenario for scenario in ("baseline", "candidate", "isolation", "timeout")
 )
-_TASKS = {"fixture:success", "fixture:failure", "fixture:needs_decision", CORE_TASK,
-          DURABLE_CORE_TASK,
-          *CODE_FIXTURE_TASKS}
+_METADATA_TASKS = frozenset({CORE_TASK, DURABLE_CORE_TASK, REPORT_CHANGE_TASK})
+_ONE_SHOT_TASKS = frozenset({CORE_TASK, REPORT_CHANGE_TASK, *CODE_FIXTURE_TASKS})
+_TASKS = {"fixture:success", "fixture:failure", "fixture:needs_decision", DURABLE_CORE_TASK,
+          *_ONE_SHOT_TASKS}
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
 
 
@@ -59,6 +61,20 @@ def _utc(value: object) -> float:
 def _version(value: int) -> None:
     if type(value) is not int or not 0 <= value < 2**60:
         raise JobStoreError("invalid_version")
+
+
+def _report_observation(status: str, observed_sha256: str) -> tuple[str, str]:
+    if (type(status) is not str or status not in {"baseline", "unchanged", "changed"}
+            or type(observed_sha256) is not str
+            or not re.fullmatch(r"[a-f0-9]{64}", observed_sha256)):
+        raise JobStoreError("invalid_report_change_observation")
+    return status, observed_sha256
+
+
+def _receipt_checksum(row: sqlite3.Row, observation: tuple[str, str]) -> str:
+    """Detect corruption or crossed jobs in a trusted ledger, not hostile database writers."""
+    binding = [row["job_id"], row["actor_ref"], row["session_ref"], row["approved_step_ref"]]
+    return hashlib.sha256(json.dumps([binding, observation]).encode("ascii")).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -98,6 +114,12 @@ class JobSpec:
             or not re.fullmatch(r"input-[a-f0-9]{64}", self.approved_step_ref)
         ):
             raise JobStoreError("invalid_durable_core_binding")
+        if self.task_ref == REPORT_CHANGE_TASK and (
+            self.max_attempts != 1
+            or self.responsibility_ref != "report-change-check"
+            or not re.fullmatch(r"report-[a-f0-9]{64}", self.approved_step_ref)
+        ):
+            raise JobStoreError("invalid_report_change_binding")
         if self.task_ref in CODE_FIXTURE_TASKS and (
             self.max_attempts != 1
             or self.responsibility_ref != "code-fixture-pilot"
@@ -164,7 +186,7 @@ class JobSnapshot:
     def telemetry(self) -> dict[str, object]:
         return {
             "event": "job_state"
-            if self.spec.task_ref in {CORE_TASK, DURABLE_CORE_TASK} else "fixture_job_state",
+            if self.spec.task_ref in _METADATA_TASKS else "fixture_job_state",
             "status": self.status,
             "version": self.version,
             "fencing": self.fencing,
@@ -173,7 +195,7 @@ class JobSnapshot:
             "lease_present": self.lease_until is not None,
             "last_outcome": self.last_outcome,
             "evidence_mode": "metadata_ledger"
-            if self.spec.task_ref in {CORE_TASK, DURABLE_CORE_TASK} else "fixture",
+            if self.spec.task_ref in _METADATA_TASKS else "fixture",
             "action_authority": False,
             "automatic_execution": False,
         }
@@ -372,10 +394,8 @@ class SqliteJobStore:
                 raise JobStoreError("durable_core_api_required")
             if row["status"] not in {"registered", "running"}:
                 return None
-            # Core may have canonical memory; Docker may have started an effect.
-            # Neither unfinished one-shot task is safe to replay after restart.
-            if (row["task_ref"] == CORE_TASK or row["task_ref"] in CODE_FIXTURE_TASKS
-                    ) and row["status"] == "running":
+            # Do not replay an unfinished, explicitly one-shot task after restart.
+            if row["task_ref"] in _ONE_SHOT_TASKS and row["status"] == "running":
                 if now >= row["lease_until"]:
                     self._stop(db, job_id, "needs_decision", "needs_decision", now)
                 return None
@@ -413,6 +433,47 @@ class SqliteJobStore:
         )
 
     def finish(self, claim: JobClaim, outcome: FixtureOutcome) -> JobSnapshot:
+        return self._finish(claim, outcome)
+
+    def finish_report_change(
+        self, claim: JobClaim, *, status: str, observed_sha256: str,
+    ) -> JobSnapshot:
+        """Commit one read-only observation in the same transaction as success."""
+        observation = _report_observation(status, observed_sha256)
+        return self._finish(claim, "succeeded", observation=observation)
+
+    def read_report_change_observation(
+        self, job_id: str, *, actor_ref: str, session_ref: str, approved_step_ref: str,
+    ) -> tuple[str, str] | None:
+        _ref(approved_step_ref)
+        with self._connection() as db:
+            row = self._row(db, job_id, actor_ref, session_ref)
+            if (row["task_ref"] != REPORT_CHANGE_TASK
+                    or row["approved_step_ref"] != approved_step_ref):
+                raise JobStoreError("report_change_binding_refused")
+            if row["status"] != "succeeded":
+                return None
+            if db.execute(
+                "SELECT 1 FROM sqlite_master "
+                "WHERE type='table' AND name='report_change_receipts_v1'"
+            ).fetchone() is None:
+                return None  # A legacy ledger has no authoritative observation.
+            saved = db.execute(
+                "SELECT status, observed_sha256, checksum FROM report_change_receipts_v1 "
+                "WHERE job_id=?",
+                (job_id,),
+            ).fetchone()
+            if saved is None:
+                return None
+            observation = _report_observation(saved["status"], saved["observed_sha256"])
+            if saved["checksum"] != _receipt_checksum(row, observation):
+                raise JobStoreError("invalid_report_change_observation")
+            return observation
+
+    def _finish(
+        self, claim: JobClaim, outcome: FixtureOutcome,
+        *, observation: tuple[str, str] | None = None,
+    ) -> JobSnapshot:
         if (
             not isinstance(claim, JobClaim)
             or not isinstance(outcome, str)
@@ -439,6 +500,20 @@ class SqliteJobStore:
                 raise JobStoreError("claim_conflict")
             if now >= row["lease_until"] or now >= row["deadline"]:
                 raise JobStoreError("claim_expired")
+            if observation is not None:
+                if row["task_ref"] != REPORT_CHANGE_TASK or outcome != "succeeded":
+                    raise JobStoreError("report_change_binding_refused")
+                db.execute("""CREATE TABLE IF NOT EXISTS report_change_receipts_v1 (
+                    job_id TEXT PRIMARY KEY NOT NULL, status TEXT NOT NULL,
+                    observed_sha256 TEXT NOT NULL, checksum TEXT NOT NULL
+                )""")
+                inserted = db.execute(
+                    """INSERT INTO report_change_receipts_v1
+                    (job_id, status, observed_sha256, checksum) VALUES (?, ?, ?, ?)""",
+                    (claim.job_id, *observation, _receipt_checksum(row, observation)),
+                )
+                if inserted.rowcount != 1:
+                    raise JobStoreError("storage_unavailable")
             db.execute(
                 """UPDATE fixture_jobs SET status=?, last_outcome=?, version=version+1,
                 worker_id=NULL, lease_until=NULL, updated_at=? WHERE job_id=? AND version=?""",
@@ -473,9 +548,8 @@ class SqliteJobStore:
             now = self._now()
             row = self._row(db, job_id, actor_ref, session_ref)
             self._cas(row, expected_version, now)
-            if (row["task_ref"] not in {CORE_TASK, DURABLE_CORE_TASK}
-                    and row["task_ref"] not in CODE_FIXTURE_TASKS
-                    ) or row["status"] not in {"registered", "running"}:
+            if (row["task_ref"] not in _ONE_SHOT_TASKS and row["task_ref"] != DURABLE_CORE_TASK
+                    or row["status"] not in {"registered", "running"}):
                 raise JobStoreError("invalid_pause_state")
             self._stop(db, job_id, "needs_decision", "needs_decision", now)
             return self._snapshot(self._row(db, job_id, actor_ref, session_ref))
@@ -505,6 +579,8 @@ class SqliteJobStore:
                 raise JobStoreError("core_replay_refused")
             if row["task_ref"] in CODE_FIXTURE_TASKS:
                 raise JobStoreError("code_fixture_replay_refused")
+            if row["task_ref"] == REPORT_CHANGE_TASK:
+                raise JobStoreError("report_change_replay_refused")
             if row["status"] != "failed":
                 raise JobStoreError("invalid_retry_state")
             if row["attempts"] >= row["max_attempts"]:

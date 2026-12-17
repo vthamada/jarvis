@@ -4,13 +4,20 @@ from __future__ import annotations
 
 from argparse import ArgumentParser, Namespace
 from dataclasses import dataclass
+from os import environ
 from pathlib import Path
 from subprocess import run
 from sys import executable
 from tempfile import gettempdir
 from uuid import uuid4
 
+if __package__:
+    from .gate_temp_retention import create_gate_temp, prune_successful_temp
+else:
+    from gate_temp_retention import create_gate_temp, prune_successful_temp
+
 ROOT = Path(__file__).resolve().parent.parent
+WEB_TESTS = ROOT / "apps" / "jarvis_web" / "tests"
 PROJECT_PYTHON = ROOT / ".venv" / "Scripts" / "python.exe"
 RUNNER = str(PROJECT_PYTHON) if PROJECT_PYTHON.exists() else executable
 
@@ -36,11 +43,56 @@ def parse_args() -> Namespace:
         action="store_true",
         help="Also run controlled-profile validation when using release mode.",
     )
+    parser.add_argument(
+        "--temp-root",
+        type=Path,
+        metavar="ABSOLUTE_DIRECTORY",
+        help="Existing parent outside the repository for fresh gate temporary files.",
+    )
+    parser.add_argument(
+        "--fail-fast",
+        action="store_true",
+        help="Stop pytest after its first failure; a partial failing run never passes the gate.",
+    )
+    parser.add_argument(
+        "--keep-temp",
+        action="store_true",
+        help="Keep successful-run fixture payload too; failed runs always retain artifacts.",
+    )
     return parser.parse_args()
 
 
-def build_gate_steps(*, mode: str, include_controlled: bool) -> list[GateStep]:
-    pytest_basetemp = Path(gettempdir()) / f"jarvis-engineering-gate-{uuid4().hex}"
+def _temporary_parent(parent: Path) -> Path:
+    message = "Gate temporary parent must be an existing absolute directory outside the repository."
+    if not isinstance(parent, Path) or not parent.is_absolute():
+        raise ValueError(message)
+    try:
+        resolved = parent.resolve(strict=True)
+        if not resolved.is_dir() or resolved.is_relative_to(ROOT.resolve()):
+            raise ValueError(message)
+    except OSError:
+        raise ValueError(message) from None
+    return resolved
+
+
+def _new_temp_root(parent: Path | None = None) -> Path:
+    # Private-runtime tests deliberately reject any location inside ROOT. An
+    # explicit private parent supports sandboxes with an inaccessible system TEMP.
+    # Keep the external run name outside scanners' .tmp_/.pytest_/.audit_
+    # exclusions: their iterators inspect every absolute ancestor of a fixture.
+    selected = _temporary_parent(parent if parent is not None else Path(gettempdir()))
+    return selected / f"jarvis-engineering-gate-{uuid4().hex}"
+
+
+def build_gate_steps(
+    *, mode: str, include_controlled: bool, temp_root: Path | None = None,
+    fail_fast: bool = False,
+) -> list[GateStep]:
+    """Describe checks without creating or removing any temporary directory."""
+    # Enumerate without shell globbing so Windows and Linux cover the same files.
+    web_files = sorted(WEB_TESTS.glob("*.test.mjs"))
+    if not web_files:
+        raise RuntimeError("Web UI test suite not found; refusing an incomplete gate.")
     steps = [
         GateStep(
             label="mojibake check",
@@ -54,9 +106,14 @@ def build_gate_steps(*, mode: str, include_controlled: bool) -> list[GateStep]:
             label="ruff",
             command=[RUNNER, "-m", "ruff", "check", "."],
         ),
+        GateStep(
+            label="web node tests",
+            command=["node", "--test", "--test-concurrency=1", *map(str, web_files)],
+        ),
     ]
 
     if mode in {"standard", "release"}:
+        pytest_basetemp = (temp_root if temp_root is not None else _new_temp_root()) / "pytest"
         steps.append(
             GateStep(
                 label="pytest",
@@ -65,8 +122,11 @@ def build_gate_steps(*, mode: str, include_controlled: bool) -> list[GateStep]:
                     "-m",
                     "pytest",
                     "-q",
+                    *(["-x"] if fail_fast else []),
                     "--basetemp",
                     str(pytest_basetemp),
+                    "--junitxml",
+                    str(pytest_basetemp.parent / "pytest-results.xml"),
                 ],
             )
         )
@@ -128,8 +188,22 @@ def build_gate_steps(*, mode: str, include_controlled: bool) -> list[GateStep]:
     return steps
 
 
-def run_step(step: GateStep) -> None:
-    result = run(step.command, check=False)
+def _validate_pytest_environment() -> None:
+    if environ.get("PYTEST_ADDOPTS", "").strip():
+        raise RuntimeError(
+            "Unset PYTEST_ADDOPTS before running the standard/release gate; "
+            "inherited options can change test selection or verification."
+        )
+
+
+def run_step(step: GateStep, *, temp_root: Path | None = None) -> None:
+    if step.label == "pytest":
+        _validate_pytest_environment()
+    child_env = None
+    if temp_root is not None:
+        child_env = dict(environ)
+        child_env.update({name: str(temp_root) for name in ("TEMP", "TMP", "TMPDIR")})
+    result = run(step.command, check=False, env=child_env)
     if result.returncode != 0:
         raise RuntimeError(
             f"Engineering gate failed during '{step.label}' "
@@ -139,13 +213,30 @@ def run_step(step: GateStep) -> None:
 
 def main() -> None:
     args = parse_args()
+    selected_parent = getattr(args, "temp_root", None)
+    if selected_parent is not None:
+        selected_parent = _temporary_parent(selected_parent)
+    temp_root = None
+    temp_owner = None
+    if args.mode in {"standard", "release"}:
+        _validate_pytest_environment()
+        temp_root = _new_temp_root(selected_parent)
+        # Only a fresh UUID-scoped child is owned by this invocation. Never
+        # clear an existing path or remove its parent; retain failure artifacts.
+        temp_owner = create_gate_temp(temp_root, ROOT)
+        print(f"[engineering-gate] temporary files: {temp_root}")
     steps = build_gate_steps(
         mode=args.mode,
         include_controlled=args.include_controlled,
+        temp_root=temp_root,
+        fail_fast=getattr(args, "fail_fast", False),
     )
     for step in steps:
         print(f"[engineering-gate] running: {step.label}")
-        run_step(step)
+        run_step(step, temp_root=temp_root)
+    if temp_owner is not None:
+        retention = prune_successful_temp(temp_owner, keep=getattr(args, "keep_temp", False))
+        print(f"[engineering-gate] temp retention: {retention}")
     print("[engineering-gate] all checks passed")
 
 

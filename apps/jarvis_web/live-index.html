@@ -4,14 +4,48 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#060e1c">
   <title>JARVIS · Interface pessoal</title>
   <link rel="stylesheet" href="/live-style.css">
   <link rel="stylesheet" href="/cinematic.css">
+  <link rel="stylesheet" href="/app-shell.css">
   <script type="module" src="/live-app.mjs"></script>
 </head>
-<body class="cinematic-interface">
-  <a class="skip" href="#live-query">Pular para o pedido</a>
-  <main id="live-shell" data-paired="false">
+<body class="cinematic-interface app-shell-enabled">
+  <a id="live-skip" class="skip" href="#live-query">Pular para o pedido</a>
+  <main id="live-shell" data-paired="false" data-history-enabled="false" data-agent-profiles-enabled="false" data-adaptive-dialogue="false" data-adaptive-agents="false" data-adaptive-groups="false" data-local-dialogue="false" data-studio-dialogue="false" data-native-accounts="false" data-group-send-receipts="false">
+    <header class="studio-bar">
+      <span id="live-session-expiry" role="status" aria-live="polite" hidden></span>
+      <button type="button" id="studio-toggle" class="studio-icon" aria-controls="studio-rail" aria-expanded="true" aria-label="Mostrar ou ocultar navegação"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M9 4v16"></path></svg></button>
+      <div class="studio-tabs" role="group" aria-label="Visualização">
+        <button id="studio-talk" type="button" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H9l-5 3v-4a3 3 0 0 1-1-2V7a3 3 0 0 1 3-3Z"></path></svg>Conversa</button>
+        <button id="studio-board" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"></rect><rect x="14" y="3" width="7" height="7" rx="2"></rect><rect x="3" y="14" width="7" height="7" rx="2"></rect><rect x="14" y="14" width="7" height="7" rx="2"></rect></svg>Painel</button>
+        <button id="live-window-open" type="button" aria-haspopup="dialog" aria-controls="live-window-dialog" aria-label="JARVIS Live" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="3"></rect><path d="M8 21h8m-4-3v3M9 11h1l2-3 2 6 1-3h1"></path></svg>Live</button>
+      </div>
+      <a href="#live-settings" aria-label="Configurações" class="studio-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m5 0h8M3 17h9m5 0h4"></path><circle cx="10.5" cy="7" r="2.5"></circle><circle cx="14.5" cy="17" r="2.5"></circle></svg></a>
+    </header>
+    <dialog id="live-window-dialog" aria-labelledby="live-window-title" aria-describedby="live-window-help">
+      <div class="window-heading">
+        <h2 id="live-window-title">JARVIS Live</h2>
+        <button type="button" class="secondary" id="live-window-stop">Encerrar</button>
+      </div>
+      <p id="live-window-help">Escolha uma janela sem dados sensíveis. A imagem fica neste navegador, sem gravação ou áudio do sistema. Nenhuma imagem vai ao modelo e o JARVIS não controla o computador.</p>
+      <p id="live-window-status" role="status"></p>
+      <video id="live-window-video" aria-label="Prévia local da janela escolhida" muted playsinline disablepictureinpicture disableremoteplayback hidden></video>
+      <div data-live-focus></div>
+      <div class="window-actions">
+        <button type="button" id="live-window-start" aria-describedby="live-window-help">Escolher janela</button>
+        <button type="button" class="secondary" id="live-window-pause" hidden>Pausar imagem</button>
+        <button type="button" class="secondary" id="live-window-takeover" aria-describedby="live-window-interrupt">Assumir · Esc</button>
+      </div>
+      <p id="live-window-interrupt">Assumir interrompe a janela e a voz local, inclusive uma gravação em curso. Não cancela pedidos no Core.</p>
+      <div id="live-window-commands" hidden>
+        <button type="button" class="secondary" id="live-window-voice" aria-describedby="live-window-voice-help live-window-voice-status">Gravar comando de voz</button>
+        <button type="button" class="secondary" id="live-window-discard" hidden>Descartar comando</button>
+        <p id="live-window-voice-help">Diga “pausar”, “assumir” ou “encerrar”. Clique para gravar até 5 segundos e confirme para interpretar no servidor local.</p>
+        <p id="live-window-voice-status" role="status" aria-live="polite"></p>
+      </div>
+    </dialog>
     <header class="cinematic-masthead">
       <span class="masthead-marker" aria-hidden="true">J.A.R.V.I.S. / LOCAL</span>
       <a class="brand" href="/">JARVIS<small>INTERFACE PESSOAL</small></a>
@@ -19,7 +53,7 @@
     </header>
 
     <div class="cinematic-stage">
-      <section class="holo-core" aria-labelledby="live-title">
+      <section id="live-presence-core" class="holo-core" aria-labelledby="live-title">
         <div class="presence-orb"><canvas id="live-particle-sphere" aria-hidden="true"></canvas></div>
         <div class="presence-copy"><h1 id="live-title">Vamos começar?</h1><p id="live-presence-status" class="presence-status" role="status" aria-live="polite">Em repouso · sessão não pareada</p></div>
         <div class="presence-controls"><button id="live-motion" type="button" class="quiet-button" aria-pressed="false">Pausar animação</button></div>
@@ -56,49 +90,210 @@
           <p id="live-job-status" role="status" aria-live="polite">Pareie a sessão para consultar.</p>
           <pre id="live-job-summary"></pre>
           <button id="live-job-refresh" type="button" class="secondary" disabled>Consultar atividade</button>
+          <details id="live-browser-missions" hidden>
+            <summary>Missões de navegação</summary>
+            <p>Catálogo de teste local. O leitor consulta o pedido e o revisor confere por regra fixa, sem modelo de IA.</p>
+            <button type="button" class="secondary" id="live-browser-refresh" disabled>Atualizar missões</button>
+            <p id="live-browser-status" role="status" aria-live="polite"></p>
+            <div id="live-browser-list"></div>
+          </details>
           <p class="panel-foot">CONSULTA MANUAL · SEM EXECUÇÃO AUTOMÁTICA</p>
         </section>
       </aside>
     </div>
 
+    <aside id="studio-rail" aria-label="Navegação">
+      <div class="studio-brand"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="14" stroke-dasharray="25 4.32"></circle><circle cx="18" cy="18" r="10" stroke-dasharray="1 2.14"></circle><path d="M13 15h9v6a4 4 0 0 1-8 0"></path></svg>JARVIS<button type="button" id="studio-close" aria-label="Fechar navegação">×</button></div>
+      <label class="studio-search" for="studio-filter">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"></circle><path d="m15 15 6 6"></path></svg>
+        <input type="search" id="studio-filter" aria-label="Filtrar conversas e agentes por data, código ou nome" placeholder="Buscar na lateral" autocomplete="off" maxlength="80" aria-keyshortcuts="Control+k">
+        <kbd>Ctrl K</kbd>
+      </label>
+      <div id="studio-rail-scroll">
+    <section id="live-history" class="conversation-history" hidden aria-labelledby="live-history-title" aria-busy="false">
+      <div class="history-heading"><h2 id="live-history-title">Conversas salvas</h2><div class="history-actions"><button id="live-history-new" type="button" class="secondary" disabled>Nova conversa</button><button id="live-history-refresh" type="button" class="secondary" disabled>Atualizar histórico</button></div></div>
+      <p id="live-history-status" role="status" aria-live="polite">Pareie esta sessão para abrir as conversas salvas.</p>
+      <details id="live-history-details"><summary>Recentes</summary><nav aria-label="Conversas deste workspace local"><ul id="live-history-list" class="history-list"></ul><button id="live-history-more" type="button" class="secondary" disabled>Mais conversas</button></nav></details>
+      <button id="live-history-older" type="button" class="secondary history-older" disabled>Mensagens anteriores</button>
+      <p class="history-help">Somente conversas do workspace selecionado no servidor. Navegar não chama o modelo nem reproduz áudio. O histórico canônico permanece no Core; nenhuma conversa é apagada aqui.</p>
+    </section>
+    <section id="live-agents-panel" class="conversation-history agent-profiles" hidden aria-labelledby="live-agents-title">
+      <div class="history-heading"><h2 id="live-agents-title">Meus agentes</h2><button id="live-agents-refresh" type="button" class="secondary" disabled>Atualizar agentes</button></div>
+      <p id="live-agents-status" role="status" aria-live="polite">Pareie esta sessão para configurar seus agentes.</p>
+      <details><summary>Criar e organizar agentes</summary>
+        <div class="agent-configuration">
+          <form id="live-agent-create-form">
+            <h3>Criar agente</h3>
+            <label for="live-agent-name">Nome</label><input id="live-agent-name" maxlength="80" required autocomplete="off" disabled>
+            <label for="live-agent-role">Papel e instruções</label><textarea id="live-agent-role" maxlength="2000" rows="3" required disabled></textarea>
+            <label for="live-agent-model">Modelo e local de processamento</label><select id="live-agent-model" aria-describedby="live-agent-model-help" required disabled></select>
+            <p id="live-agent-model-help" class="history-help">Escolha um modelo autorizado pelo servidor. O papel não concede ferramentas nem permissões. Não informe chaves ou senhas.</p>
+            <fieldset id="live-agent-account" hidden>
+              <legend id="live-agent-account-profile"></legend>
+              <p id="live-agent-account-help" class="history-help">A consulta pode usar uma conexão externa com o Codex. Não inicia um novo login, não cria agente nem autoriza mensagens.</p>
+              <button id="live-agent-account-check" type="button" class="secondary" aria-describedby="live-agent-account-help" disabled>Consultar login</button>
+              <p id="live-agent-account-status" class="history-help" role="status" aria-live="polite"></p>
+              <div id="live-agent-account-confirmation" hidden>
+                <label for="live-agent-account-consent"><input id="live-agent-account-consent" type="checkbox" autocomplete="off" disabled> Confirmo a abertura do login oficial no computador do servidor. Usarei a conta já vinculada a este perfil.</label>
+                <button id="live-agent-account-login" type="button" class="secondary" disabled>Entrar no host</button>
+              </div>
+            </fieldset>
+            <button id="live-agent-create" type="submit" disabled>Criar agente</button>
+          </form>
+          <form id="live-group-create-form">
+            <h3>Criar grupo</h3>
+            <label for="live-group-title">Nome do grupo</label><input id="live-group-title" maxlength="120" required autocomplete="off" disabled>
+            <fieldset><legend>Participantes · de 2 a 8 agentes ativos</legend><div id="live-group-members"></div></fieldset>
+            <button id="live-group-create" type="submit" disabled>Criar grupo</button>
+            <p class="history-help">Abra o chat do grupo para usar @menções e repasses explícitos. Criar um grupo não inicia trabalho automaticamente.</p>
+          </form>
+        </div>
+      </details>
+      <ul id="live-agents-list" class="history-list"></ul>
+      <h2 id="studio-group-title">Grupos</h2>
+      <ul id="live-groups-list" class="history-list" aria-label="Grupos configurados"></ul>
+    </section>
+      <p id="studio-none" role="status" hidden>Nenhum item encontrado.</p>
+      </div>
+      <div class="studio-foot"><span id="studio-indicator"></span><span id="studio-state">Sessão local</span><a href="#live-settings">Ajustes</a></div>
+    </aside>
+    <p id="live-agent-target" class="agent-target" role="status" hidden></p>
+    <section id="live-group-chat" class="conversation-history group-chat" hidden aria-labelledby="live-group-chat-title">
+      <header class="group-workspace-header">
+        <div class="group-workspace-heading"><h2 id="live-group-chat-title">Conversa do grupo</h2><p id="live-group-chat-status" role="status" aria-live="polite"></p></div>
+        <div class="group-header-actions">
+          <details class="group-options">
+            <summary>Opções</summary>
+          <button id="live-group-chat-interruptions" type="button" class="secondary" aria-controls="live-group-chat-scroll" aria-pressed="false" hidden disabled>Pedidos interrompidos</button>
+          <button id="live-group-chat-refresh" type="button" class="secondary" aria-label="Atualizar grupo" title="Atualizar grupo" disabled><svg class="group-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true" focusable="false"><path d="M20 7v5h-5M4 17v-5h5"></path><path d="M6.2 6.1A8 8 0 0 1 20 12M4 12a8 8 0 0 0 13.8 5.9"></path></svg><span>Atualizar grupo</span></button>
+          </details>
+          <button id="live-group-chat-close" type="button" class="secondary" aria-label="Voltar à conversa individual" title="Voltar à conversa individual"><svg class="group-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true" focusable="false"><path d="m10 5-7 7 7 7M3 12h18"></path></svg><span>Voltar</span></button>
+        </div>
+      </header>
+      <aside class="group-participants" aria-labelledby="live-group-chat-participants-title">
+        <h3 id="live-group-chat-participants-title">Participantes</h3>
+        <div id="live-group-chat-members" class="group-mentions" role="group" aria-label="Mencionar um participante"></div>
+        <p class="group-mention-hint">@ para mencionar</p>
+        <details class="group-usage"><summary>Como funciona</summary><p>Memória compartilhada neste grupo, separada dos chats privados e de outros grupos. Somente destinatários explícitos respondem. Repasses exigem autorização; não há conversa autônoma infinita ou execução paralela neste recorte.</p></details>
+      </aside>
+      <div id="live-group-chat-scroll" class="group-thread-scroll" role="region" tabindex="0" aria-label="Histórico do grupo">
+        <button id="live-group-chat-older" type="button" class="secondary" disabled>Mensagens anteriores do grupo</button>
+        <div id="live-group-chat-messages" role="log" aria-live="polite" aria-relevant="additions text" aria-label="Mensagens com autoria do grupo"></div>
+        <p id="live-group-chat-empty" class="group-empty" hidden>Mencione um participante ou escolha um destinatário para começar.</p>
+      </div>
+      <form id="live-group-chat-form" class="group-composer">
+        <p id="live-group-chat-parent" class="group-composer-parent" hidden></p>
+        <div class="group-routing">
+        <div id="live-group-chat-stage-option" hidden>
+          <label class="group-consent" for="live-group-chat-staged"><input id="live-group-chat-staged" type="checkbox" aria-controls="live-group-chat-stage-order" aria-describedby="live-group-chat-destination" disabled><span>Por etapas</span></label>
+        </div>
+        <div class="group-recipient-row"><label id="live-group-chat-recipient-label" for="live-group-chat-recipient">Destinatário</label><select id="live-group-chat-recipient" aria-label="Destinatário ou use @menções na mensagem" disabled></select></div>
+        </div>
+        <div id="live-group-chat-stage-order" hidden>
+          <div class="group-recipient-row"><label for="live-group-chat-stage-second">2º agente</label><select id="live-group-chat-stage-second" disabled></select></div>
+          <div class="group-recipient-row" id="live-group-chat-stage-third-row" hidden><label for="live-group-chat-stage-third">3º agente</label><select id="live-group-chat-stage-third" disabled></select></div>
+        </div>
+        <div class="group-draft">
+          <div id="live-group-chat-mention-menu" class="group-mention-menu" role="listbox" aria-label="Sugestões de menção" hidden></div>
+          <label class="group-sr-only" for="live-group-chat-query">Mensagem para o grupo</label><textarea id="live-group-chat-query" aria-autocomplete="list" aria-controls="live-group-chat-mention-menu" aria-describedby="live-group-chat-inline-error live-group-chat-count" rows="1" maxlength="4000" placeholder="Mensagem ou @menção…" disabled></textarea>
+        </div>
+        <div id="live-group-chat-error-row" class="group-error-row" hidden>
+          <p id="live-group-chat-inline-error" class="group-inline-error" role="alert" hidden></p>
+          <button id="live-group-chat-retry" type="button" class="secondary group-retry-button" hidden>Consultar novamente</button>
+        </div>
+        <p id="live-group-chat-destination" class="group-destination" role="status"></p>
+        <div id="live-group-chat-all-reports-option" hidden>
+          <label class="group-consent" for="live-group-chat-all-reports-consent"><input id="live-group-chat-all-reports-consent" type="checkbox" aria-describedby="live-group-chat-destination" disabled><span id="live-group-chat-all-reports-label"></span></label>
+        </div>
+        <div class="group-composer-footer">
+          <div class="group-composer-consents">
+            <label class="group-consent" for="live-group-chat-consent" title="Autorizo este envio ao modelo configurado pelo host, dentro de seus limites."><input id="live-group-chat-consent" type="checkbox" aria-describedby="live-group-chat-destination live-group-chat-consent-help" disabled><span id="live-group-chat-consent-label">Autorizar envio</span></label>
+            <span id="live-group-chat-consent-help" class="group-sr-only">Autorizo este envio ao modelo configurado pelo host, dentro de seus limites.</span>
+            <label id="live-group-chat-delegation-wrap" class="group-consent" for="live-group-chat-delegation-consent" title="Autorizo este repasse explícito da resposta selecionada para outro agente do grupo." hidden><input id="live-group-chat-delegation-consent" type="checkbox" aria-describedby="live-group-chat-delegation-help" disabled hidden><span>Autorizar repasse</span></label>
+            <span id="live-group-chat-delegation-help" class="group-sr-only">Autorizo este repasse explícito da resposta selecionada para outro agente do grupo.</span>
+          </div>
+          <div class="group-composer-actions"><span id="live-group-chat-count" class="composer-count">0 / 4.000</span><button id="live-group-chat-cancel" type="button" class="secondary" disabled>Cancelar grupo</button><button id="live-group-chat-send" type="submit" disabled><svg class="group-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true" focusable="false"><path d="m21 3-7 18-4-7-7-4L21 3Z"></path><path d="m10 14 5-5"></path></svg><span>Enviar ao grupo</span></button></div>
+        </div>
+      </form>
+    </section>
+    <div id="live-chat-presence" class="chat-presence"></div>
+    <section id="live-chat" class="chat-thread" aria-label="Conversa com o JARVIS">
+      <div class="chat-heading"><h2>Conversa</h2><span>Respostas e memória · pelo seu Core</span></div>
+      <div id="live-chat-messages" role="log" aria-live="polite" aria-relevant="additions text" aria-label="Mensagens desta sessão"></div>
+      <p id="live-chat-empty" class="chat-empty">Peça uma análise dos relatórios selecionados. Suas mensagens e as respostas aparecerão aqui; o Core mantém memória e ferramentas.</p>
+    </section>
+
     <section class="workspace composer-workspace" aria-labelledby="request-title">
       <h2 id="request-title" class="composer-title">Converse com o JARVIS</h2>
+      <div id="live-engine-picker" class="engine-picker" hidden>
+        <label for="live-engine-agent">Agente e motor</label>
+        <select id="live-engine-agent" disabled aria-describedby="live-engine-help"></select>
+        <button type="button" id="live-engine-open" class="secondary" disabled>Nova conversa</button>
+        <small id="live-engine-help" role="status"></small>
+      </div>
       <form id="live-form">
-        <label for="live-query" class="composer-label">O que você quer analisar?</label>
+        <label for="live-query" class="composer-label">O que você quer conversar ou analisar?</label>
         <div class="command-dock composer-dock">
           <div class="command-input-row">
-            <button id="live-mic-start" type="button" class="dock-voice-button" aria-label="Gravar microfone para revisão local" aria-pressed="false" aria-describedby="live-voice-help" disabled><span aria-hidden="true">◉</span><span class="dock-button-label">Microfone</span></button>
+            <button id="live-mic-start" type="button" class="dock-voice-button" aria-label="Gravar microfone para revisão local" aria-pressed="false" aria-describedby="live-voice-help live-voice-status" title="Prepare a voz local antes de gravar" disabled><svg class="dock-voice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><path d="M12 19v3"></path><path d="M8 22h8"></path></svg><span class="dock-button-label">Microfone</span></button>
             <textarea id="live-query" rows="3" placeholder="Escreva para o JARVIS…" disabled aria-describedby="live-query-help"></textarea>
             <button id="live-send" type="submit" aria-label="Enviar ao Core" disabled>Enviar <span aria-hidden="true">↗</span></button>
           </div>
         </div>
-        <p class="dock-audio-note">Ensaio WAV manual: sem microfone. Conversa por voz local: ativação e revisão explícitas.</p>
-        <div class="toolbar request-actions composer-controls"><button id="live-stop" type="button" class="secondary" disabled>Parar de aguardar</button><button id="live-recover" type="button" class="secondary" disabled>Consultar resultado</button><button id="live-voice-enable" type="button" class="secondary" disabled>Preparar voz local</button></div>
+        <div class="composer-meta-row"><p class="dock-audio-note">Ensaio WAV manual: sem microfone. Conversa por voz local: ativação e revisão explícitas.</p><div class="composer-status-pills"><span id="live-mode-badge" class="mode-badge">Modo: Core local (padrão)</span><span id="live-query-count" class="composer-count">0 / 4.000</span><span id="live-wait-timer" class="wait-timer" hidden></span></div></div>
+        <div class="toolbar request-actions composer-controls" id="live-request-controls" data-events="enabled">
+          <span id="live-phase-badge" role="status" hidden></span>
+          <button id="live-stop" type="button" class="secondary" disabled>Parar de aguardar</button>
+          <button id="live-cancel-core" type="button" class="secondary" disabled hidden>Solicitar cancelamento</button>
+          <button id="live-recover" type="button" class="secondary" disabled>Consultar resultado</button>
+          <button id="live-voice-enable" type="button" class="secondary" disabled>Preparar voz local</button>
+        </div>
         <div class="composer-safety">
-          <p id="live-query-help" class="muted">Até 4.000 caracteres. O texto é enviado ao Core local e pode ser registrado na memória canônica.</p>
-          <label class="consent" for="live-generative-consent"><input id="live-generative-consent" type="checkbox" disabled aria-describedby="live-generative-help"><span>Autorizar complemento generativo somente para esta pergunta</span></label>
+          <p id="live-query-help" class="muted">O pedido pode ser registrado na memória canônica. Texto, histórico e fontes podem sair do computador. Autorização somente para esta pergunta.</p>
+          <label class="consent" for="live-generative-consent"><input id="live-generative-consent" type="checkbox" disabled aria-describedby="live-generative-help"><span>Complemento de IA</span></label>
+          <label class="consent" for="live-dialogue-consent"><input id="live-dialogue-consent" type="checkbox" disabled aria-describedby="live-dialogue-help"><span id="live-dialogue-label">Conversar com Codex nativo, somente nesta pergunta</span></label>
+          <details id="studio-options"><summary>Fontes</summary>
+          <label id="live-all-reports-option" class="consent" for="live-all-reports-consent" hidden><input id="live-all-reports-consent" type="checkbox" disabled aria-describedby="live-dialogue-help"><span id="live-all-reports-label">Autorizar o Codex a consultar todos os relatórios do perfil nesta pergunta. Se faltar uma fonte, a resposta não será completa.</span></label>
+          <p id="live-dialogue-help" class="muted">Exige perfil de conversa habilitado no host e orçamento disponível. A pergunta, o histórico autorizado pelo Core e, quando habilitados, os relatórios locais selecionados pelo host podem sair deste computador; o Codex gerencia requisições internas. Ferramentas são somente de leitura e dependem do perfil do host, sem caminhos livres ou ações externas. Escolha apenas um modo; a autorização é desmarcada após o envio.</p>
+          </details>
           <p id="live-generative-help" class="muted">Desativado por padrão. O texto desta pergunta pode sair para o transporte do perfil selecionado pelo host, sem envio de histórico. O Core mantém governança, memória e final soberana; o complemento é não verificado e não habilita voz, ferramentas ou ações. A autorização é apagada após cada envio; isso não desfaz uma análise já iniciada.</p>
+          <label class="consent" for="live-conversation-consent"><input id="live-conversation-consent" type="checkbox" disabled aria-describedby="live-conversation-help"><span>Relatórios · Codex</span></label>
+          <p id="live-conversation-help" class="muted">Opt-in por pergunta, se habilitado e com orçamento no host. Pergunta, relatórios e histórico selecionados pelo Core podem sair para o Codex. Ele gerencia a sessão e pode fazer requisições internas; turno não é limite de inferências. O Core mantém ferramentas, memória e final canônica. Não habilita conversa irrestrita nem ações. A seleção é apagada após o envio.</p>
         </div>
       </form>
-      <section class="conversation-voice" aria-labelledby="live-voice-title">
-        <h3 id="live-voice-title">Conversar por voz</h3>
+      <p id="live-voice-status" role="status" aria-live="polite">Voz local desligada. Nenhum microfone aberto.</p>
+      <details id="studio-voice"><summary>Voz</summary>
+      <section id="live-voice-section" class="conversation-voice" data-voice-state="idle" aria-labelledby="live-voice-title">
+        <h3 id="live-voice-title">Voz local</h3>
         <p id="live-voice-help" class="muted">Prepare os motores e clique no microfone para gravar até 30 segundos. O áudio vai somente ao servidor local para transcrição; revise e use no pedido antes de Enviar. Sem escuta contínua, identificação de falante ou envio automático ao Core.</p>
-        <div class="toolbar"><button id="live-mic-finish" type="button" disabled>Transcrever gravação</button><button id="live-voice-cancel" type="button" class="secondary" disabled>Parar voz</button><button id="live-voice-play" type="button" class="secondary" disabled>Reproduzir resposta</button></div>
+        <div class="toolbar"><button id="live-mic-finish" type="button" disabled>Transcrever gravação</button><button id="live-voice-cancel" type="button" class="secondary" disabled>Parar voz</button></div>
+        <details id="live-voice-options"><summary>Opções de voz e revisão</summary>
+        <div class="toolbar"><button id="live-voice-play" type="button" class="secondary" disabled>Reproduzir resposta</button></div>
         <label class="consent" for="live-auto-speak"><input id="live-auto-speak" type="checkbox" disabled aria-describedby="live-auto-speak-help"><span>Falar automaticamente as próximas respostas finais do Core</span></label>
-        <p id="live-auto-speak-help" class="muted">Somente nesta sessão pareada e enquanto a página estiver visível. A final integral será gerada e reproduzida localmente; pode ser ouvida por pessoas próximas. Voz experimental, não homologada. Falha de áudio preserva o texto; não troca motor nem reenvia ao Core.</p>
-        <p id="live-voice-status" role="status" aria-live="polite">Voz local desligada. Nenhum microfone aberto.</p>
+        <p id="live-auto-speak-help" class="muted">Somente nesta sessão pareada e enquanto a página estiver visível. Na conversa sem relatórios concluída e permitida, lê somente a resposta validada; lembrança e registro integral ficam no texto e nos detalhes. Nas análises nativas permitidas sem condições, lê a análise e a lembrança aceitas; se essa leitura não puder ser validada, usa a final integral, sem resumir. Reprodução local; pode ser ouvida por pessoas próximas. Voz experimental, não homologada. Falha de áudio preserva o texto; não troca motor nem reenvia ao Core.</p>
         <details id="live-voice-review"><summary>Revisar transcrição do microfone</summary><label for="live-voice-transcript">Transcrição automática · revise antes de usar</label><textarea id="live-voice-transcript" rows="3" maxlength="4000"></textarea><button id="live-voice-apply" type="button" disabled>Usar no pedido · sem enviar</button></details>
+        </details>
       </section>
+      </details>
+      <p id="live-mode-availability" data-discovery="enabled" role="status" hidden></p>
       <p id="live-notice" role="status" aria-live="polite">Verificando sessão local…</p>
       <p class="muted wait-help">Parar de aguardar interrompe somente a espera do browser. Não cancela o Core, não desfaz registros e não reenvia o pedido. Use “Consultar resultado” para recuperar o mesmo ticket.</p>
       <p id="live-ticket" class="ticket"></p>
-      <div class="suggestions" aria-label="Sugestões para preencher, sem enviar"><button type="button" data-prompt="Compare os relatórios de documentação e observabilidade do piloto.">Comparar documentação e observabilidade ↗</button><button type="button" data-prompt="Revise a documentação, o painel de telemetria e o relatório de baseline do piloto.">Revisar documentação e telemetria ↗</button></div>
+      <div class="suggestions" aria-label="Sugestões para preencher, sem enviar"><button type="button" data-prompt="Compare os relatórios de documentação e observabilidade do piloto.">Comparar relatórios ↗</button><button type="button" data-prompt="Revise a documentação, o painel de telemetria e o relatório de baseline do piloto.">Revisar documentação ↗</button></div>
     </section>
 
-    <section id="live-result" class="result" hidden aria-labelledby="result-title"><div class="section-top"><h2 id="result-title">Resposta final do Core</h2><span id="live-governance" class="tag"></span></div><p id="live-metadata" class="muted"></p><h3>Pergunta registrada</h3><pre id="live-result-query"></pre><section id="live-projection" class="projection" hidden aria-labelledby="live-projection-title"><h2 id="live-projection-title">Complemento não verificado</h2><p id="live-projection-origin" class="muted"></p><p class="muted">Leitura humana somente do complemento aceito. Não altera a decisão do Core nem concede permissões ou confirma ações. A final integral fica disponível abaixo. O hash local não autentica origem.</p><h3>Análise</h3><pre id="live-projection-analysis"></pre><h3>Premissas declaradas</h3><pre id="live-projection-assumptions"></pre><h3>Limitações declaradas</h3><pre id="live-projection-limitations"></pre><h3>Citações da pergunta · não fatos verificados</h3><pre id="live-projection-citations"></pre></section><details id="live-canonical-details" open><summary id="live-canonical-summary"><h3>Síntese final canônica · integral, sem alterações</h3></summary><pre id="live-final"></pre></details></section>
+    <section id="live-result" class="result" hidden aria-labelledby="result-title">
+      <details id="live-response-details"><summary id="live-response-summary">Fontes e detalhes da resposta</summary>
+        <div class="section-top"><h2 id="result-title">Resposta final do Core</h2><span id="live-governance" class="tag"></span></div>
+        <p id="live-metadata" class="muted"></p><h3>Pergunta registrada</h3><pre id="live-result-query"></pre>
+        <section id="live-projection" class="projection" hidden aria-labelledby="live-projection-title"><h2 id="live-projection-title">Complemento não verificado</h2><p id="live-projection-origin" class="muted"></p><p class="muted">Leitura humana somente do complemento aceito. Não altera a decisão do Core nem concede permissões ou confirma ações. A final integral fica disponível abaixo. O hash local não autentica origem.</p><h3>Análise</h3><pre id="live-projection-analysis"></pre><h3>Premissas declaradas</h3><pre id="live-projection-assumptions"></pre><h3>Limitações declaradas</h3><pre id="live-projection-limitations"></pre><h3>Citações da pergunta · não fatos verificados</h3><pre id="live-projection-citations"></pre></section>
+        <section id="live-conversation-projection" class="projection" hidden aria-labelledby="live-conversation-title"><h2 id="live-conversation-title">Análise com fontes</h2><p id="live-conversation-origin" class="muted"></p><p class="muted">Texto de apoio aceito pelo Core, sem autorização para ações. As citações e recordações não são fatos verificados. A resposta integral permanece abaixo.</p><h3>Análise</h3><pre id="live-conversation-analysis"></pre><h3>Da conversa</h3><pre id="live-conversation-recall"></pre><h3>Citações dos relatórios · não fatos verificados</h3><pre id="live-conversation-citations"></pre></section>
+        <details id="live-canonical-details" open><summary id="live-canonical-summary"><h3>Síntese final canônica · integral, sem alterações</h3></summary><pre id="live-final"></pre></details>
+      </details>
+    </section>
 
     <section id="live-settings" class="technical-deck" aria-labelledby="live-settings-title">
-      <div class="section-top"><h2 id="live-settings-title">Seu ambiente</h2><span class="tag">CONFIGURAÇÕES LOCAIS</span></div>
+      <div class="section-top"><h2 id="live-settings-title">Seu ambiente</h2><button type="button" id="live-settings-close" class="secondary" hidden>Fechar ajustes</button></div>
       <section class="pairing technical-panel" aria-labelledby="pair-title">
         <details id="live-pairing-details" open><summary id="live-pairing-summary"><h2 id="pair-title">Conectar ao seu Core</h2></summary><p>Use o segredo temporário mostrado pelo servidor no terminal. O pareamento autentica esta sessão local, não uma identidade humana.</p><form id="live-pair-form"><label for="live-secret">Segredo de pareamento</label><div class="input-row"><input id="live-secret" type="password" autocomplete="off" spellcheck="false" maxlength="64" placeholder="64 caracteres" aria-describedby="live-pair-help"><button id="live-pair" type="submit">Parear sessão</button></div></form><p id="live-pair-help" class="muted">O segredo é apagado do campo antes do envio. Nada é guardado no armazenamento do browser.</p></details>
         <div class="toolbar session-actions"><button id="live-refresh" type="button" class="secondary">Verificar sessão</button><button id="live-disconnect" type="button" class="secondary" disabled>Desconectar</button></div>

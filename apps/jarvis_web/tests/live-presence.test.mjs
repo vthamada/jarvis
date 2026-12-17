@@ -128,6 +128,36 @@ test("microphone state is honest text and never simulates JARVIS speaking", () =
     assert.equal(s.canvas.getAttribute("data-visual-level"), "0");
   } finally { s.presence.dispose(); }
 });
+
+for (const status of ["playing", "recording", "transcribing", "synthesizing"]) {
+  test(`clear retires the ${status} voice state without resurrecting it on a Core render`, () => {
+    const s = scene({ getVoiceLevel: () => .8 });
+    try {
+      s.presence.update({ paired: true, status: "completed" });
+      s.presence.setConversationState(status); s.step();
+      s.presence.clear();
+      s.presence.update({ paired: true, status: "ready" }); s.step();
+      assert.equal(s.canvas.getAttribute("data-visual-mode"), "idle");
+      assert.equal(s.canvas.getAttribute("data-visual-level"), "0");
+      assert.match(s.node("live-presence-status").textContent, /em repouso/);
+      assert.equal(s.contexts.length, 0); assert.equal(s.forbiddenCalls(), 0);
+    } finally { s.presence.dispose(); }
+  });
+
+  test(`BFCache refresh retires the previous ${status} voice state`, () => {
+    const s = scene({ getVoiceLevel: () => .8 });
+    try {
+      s.presence.update({ paired: true, status: "completed" });
+      s.presence.setConversationState(status); s.step();
+      s.presence.pageHide();
+      s.presence.refresh(); s.step();
+      assert.equal(s.canvas.getAttribute("data-visual-mode"), "idle");
+      assert.equal(s.canvas.getAttribute("data-visual-level"), "0");
+      assert.match(s.node("live-presence-status").textContent, /em repouso/);
+      assert.equal(s.contexts.length, 0); assert.equal(s.forbiddenCalls(), 0);
+    } finally { s.presence.dispose(); }
+  });
+}
 function assertClosed(s) {
   s.presence.dispose(); assert.equal(s.frames.size, 0); assert.equal(s.forbiddenCalls(), 0);
 }

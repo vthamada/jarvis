@@ -16,6 +16,8 @@ SRC_DIRS = [
     ROOT / "services" / "operational-service" / "src",
     ROOT / "services" / "knowledge-service" / "src",
     ROOT / "services" / "observability-service" / "src",
+    ROOT / "services" / "job-service" / "src",
+    ROOT / "services" / "inference-service" / "src",
     ROOT / "engines" / "identity-engine" / "src",
     ROOT / "engines" / "executive-engine" / "src",
     ROOT / "engines" / "cognitive-engine" / "src",
@@ -26,6 +28,22 @@ SRC_DIRS = [
 
 for src_dir in SRC_DIRS:
     sys.path.insert(0, str(src_dir))
+
+
+@pytest.fixture
+def synthetic_launch_directory(monkeypatch):
+    """Bind both directory checks to the same synthetic launcher workspace."""
+    from apps.jarvis_console import launch_jarvis, linux_start
+
+    def bind(private):
+        def confirm(*, prepare):
+            assert prepare == private
+            return private
+
+        monkeypatch.setattr(launch_jarvis, "_private", lambda _options: private)
+        monkeypatch.setattr(linux_start, "private_directory", confirm)
+
+    return bind
 
 
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)

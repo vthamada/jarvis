@@ -3709,9 +3709,46 @@ def test_memory_service_recovers_recoverable_user_scope_context() -> None:
     assert any(str(scope.value) == "user" for scope in recovered.recovery_contract.requested_scopes)
 
 
-def test_memory_lifecycle_queue_requires_human_review_and_never_mutates_sources() -> None:
+def test_review_rejects_concurrent_decisions_based_on_one_predecessor(tmp_path):
+    from shared.contracts import MemoryLifecycleReviewDecisionContract
+
+    database = tmp_path / "review.db"
+    repos = [SqliteMemoryRepository(database) for _ in range(2)]
+    barrier = Barrier(2)
+
+    def submit(i):
+        decision = MemoryLifecycleReviewDecisionContract(
+            review_decision_id=f"memory-lifecycle-review://attempt-{i}",
+            candidate_id="candidate-a", maintenance_action="archive",
+            decision_action="approve", review_status="approved",
+            operator_ref="operator://reviewer", evidence_refs=["trace://sample"],
+            rollback_plan_ref="rollback://test", governance_assessment_id=f"assessment-{i}",
+            timestamp=f"2026-07-16T00:00:0{i}+00:00",
+        )
+        barrier.wait(timeout=5)
+        try:
+            repos[i].record_memory_lifecycle_review_decision(
+                memory_repository.StoredMemoryLifecycleReviewDecision(decision),
+                expected_previous_id=None,
+            )
+        except ValueError as exc:
+            assert str(exc) == "stale memory lifecycle review"
+            return False
+        return True
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(submit, range(2))) == [False, True]
+    assert len(repos[0].list_memory_lifecycle_review_decisions(candidate_id="candidate-a")) == 1
+
+
+@pytest.mark.parametrize("frozen", [False, True])
+def test_memory_lifecycle_queue_requires_human_review_and_never_mutates_sources(
+    monkeypatch, frozen,
+) -> None:
     temp_dir = runtime_dir("memory-lifecycle-review")
     service = MemoryService(database_url=f"sqlite:///{(temp_dir / 'memory.db').as_posix()}")
+    if frozen:
+        monkeypatch.setattr(service, "now", lambda: "2026-07-16T00:00:03+00:00")
     service.repository.upsert_specialist_shared_memory(
         StoredSpecialistSharedMemory(
             session_id="sess-memory-consolidating",
@@ -3800,6 +3837,17 @@ def test_memory_lifecycle_queue_requires_human_review_and_never_mutates_sources(
 
     assert approved.review_status == "approved"
     assert approved.execution_authorized is False
+    if frozen:
+        with pytest.raises(ValueError, match="duplicate memory lifecycle review assessment"):
+            service.record_memory_lifecycle_review_decision(
+                candidate_id=archive_candidate.candidate_id,
+                decision_action="approve",
+                operator_ref="operator://memory-reviewer",
+                evidence_refs=["trace://memory-review/archive/001"],
+                rollback_plan_ref=archive_candidate.rollback_plan_ref,
+                review_notes=["evidence checked; manual execution remains separate"],
+                governance_assessment=assessment,
+            )
     approved_queue = service.list_memory_lifecycle_review_queue(
         generated_at=generated_at,
         limit=10,
@@ -3833,6 +3881,23 @@ def test_memory_lifecycle_queue_requires_human_review_and_never_mutates_sources(
 
     assert rolled_back.review_status == "rolled_back"
     assert rolled_back.execution_authorized is False
+    if frozen:
+        assert rolled_back.timestamp == approved.timestamp
+    assert rolled_back.review_decision_id != approved.review_decision_id
+    with pytest.raises(ValueError, match="duplicate memory lifecycle review assessment"):
+        service.record_memory_lifecycle_review_decision(
+            candidate_id=archive_candidate.candidate_id,
+            decision_action="approve",
+            operator_ref="operator://memory-reviewer",
+            evidence_refs=["trace://memory-review/archive/001"],
+            rollback_plan_ref=archive_candidate.rollback_plan_ref,
+            review_notes=["evidence checked; manual execution remains separate"],
+            governance_assessment=assessment,
+        )
+    history = service.list_memory_lifecycle_review_decisions(
+        candidate_id=archive_candidate.candidate_id,
+    )
+    assert [row.decision for row in history] == [rolled_back, approved]
     assert service.repository.summarize_memory_corpus() == source_summary_before
     assert service.list_reviewed_learning_guidance(limit=10) == guidance_before
 

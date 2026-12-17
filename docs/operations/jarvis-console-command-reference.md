@@ -721,7 +721,7 @@ Usage: `jarvis-console readiness-dashboard [--run-gate <value>] [--longitudinal-
 
 Run read-only local runtime and governance diagnostics.
 
-Usage: `jarvis-console doctor [--runtime-dir <value>] [--memory-db <value>] [--evolution-db <value>] [--observability-db <value>] [--format <value>]`
+Usage: `jarvis-console doctor [--runtime-dir <value>] [--memory-db <value>] [--evolution-db <value>] [--observability-db <value>] [--compact] [--format <value>]`
 
 | Argument | Required | Values | Repeatable | Description |
 | --- | --- | --- | --- | --- |
@@ -729,6 +729,7 @@ Usage: `jarvis-console doctor [--runtime-dir <value>] [--memory-db <value>] [--e
 | `--memory-db` | no | value | no | - |
 | `--evolution-db` | no | value | no | - |
 | `--observability-db` | no | value | no | - |
+| `--compact` | no | flag | no | Render a concise single-screen status summary. |
 | `--format` | no | `text`, `json` | no | Select human text or supported machine-readable JSON output. |
 
 ### `learning-report`

@@ -38,6 +38,144 @@ async function run(responses, callback, options) {
 const initial = () => [response(session()), response(envelope("issued"), 201),
   response(envelope("running"), 202), response(envelope())];
 
+const sse = (...events) => new Response(new ReadableStream({
+  start(controller) {
+    for (const [name, payload] of events) {
+      const encoded = new TextEncoder().encode(`event: ${name}\ndata: ${JSON.stringify(payload)}\n\n`);
+      controller.enqueue(encoded.slice(0, 3));
+      controller.enqueue(encoded.slice(3));
+    }
+    controller.close();
+  },
+}), { headers: { "content-type": "text/event-stream; charset=utf-8" } });
+
+test("authenticated event stream reports real phases and accepts only the canonical final", async () => {
+  const phases = [];
+  const frames = ["queued", "governance_and_core", "verifying_readback"].map(phase =>
+    ["status", { ticket, phase, status: "running" }]);
+  await run([...initial().slice(0, 3), sse(...frames, ["done", envelope()])], async ({ client, calls }) => {
+    await client.initialize();
+    const final = await client.submit(query);
+    assert.equal(final.status, "completed");
+    assert.deepEqual(final.result, result());
+    assert.deepEqual(phases.filter(Boolean), ["queued", "governance_and_core", "verifying_readback"]);
+    assert.equal(phases.at(-1), null);
+    assert.equal(calls[3].url, "/api/results/" + ticket + "/events");
+    assert.equal(calls[3].headers["X-Jarvis-CSRF"], csrf);
+    assert.equal(calls[3].headers.Accept, "text/event-stream");
+    assert.equal(calls[3].mode, "same-origin");
+    assert.equal(calls[3].redirect, "error");
+    await client.cancelTicket();
+    assert.equal(calls.length, 4, "no cancellation or poll after completion");
+  }, { useEventStream: true, onPhase: phase => phases.push(phase) });
+});
+
+test("stream timeout or network interruption falls back to GET, never another submission", async () => {
+  for (const interrupted of [sse(["status", { ticket, status: "running", phase: "queued" }]), new Error("offline")]) {
+    await run([...initial().slice(0, 3), interrupted, response(envelope())], async ({ client, calls }) => {
+      await client.initialize();
+      assert.equal((await client.submit(query)).status, "completed");
+      assert.deepEqual(calls.map(c => c.method), ["GET", "POST", "POST", "GET", "GET"]);
+      assert.equal(calls.at(-1).url, "/api/results/" + ticket);
+    }, { useEventStream: true });
+  }
+});
+
+test("malformed or foreign stream cannot signal progress or trigger a second read", async () => {
+  for (const invalid of [
+    sse(["status", { ticket: secondTicket, status: "running", phase: "queued" }]),
+    sse(["status", { ticket, status: "running", phase: "unknown" }]),
+    sse(["done", envelope("completed", { ticket: secondTicket })]),
+    sse(["done", envelope("running")]),
+    sse(["done", envelope("completed", { result: result({ query: "different" }) })]),
+  ]) {
+    const phases = [];
+    await run([...initial().slice(0, 3), invalid], async ({ client, calls }) => {
+      await client.initialize();
+      assert.equal((await client.submit(query)).errorCode, "invalid_response");
+      assert.equal(calls.length, 4);
+      assert.deepEqual(phases.filter(Boolean), []);
+    }, { useEventStream: true, onPhase: phase => phases.push(phase) });
+  }
+});
+
+test("cooperative cancellation stops waiting, signals once, and retains same-ticket recovery", async () => {
+  const late = deferred();
+  await run([...initial().slice(0, 3), () => late.promise,
+    response({ schema_version: "jarvis-local-cancel-v1", ticket, status: "running", cancel_signalled: true }),
+    response(session({ last_ticket: ticket })), sse(["done", envelope()])], async ({ client, calls }) => {
+    await client.initialize();
+    const pending = client.submit(query);
+    await flush();
+    await Promise.all([client.cancelTicket(), client.cancelTicket()]);
+    assert.equal(calls.length, 5);
+    assert.equal(calls[3].signal.aborted, true);
+    assert.equal(calls[4].url, "/api/results/" + ticket + "/cancel");
+    assert.equal(calls[4].method, "POST");
+    assert.equal(calls[4].headers["X-Jarvis-CSRF"], csrf);
+    assert.deepEqual(JSON.parse(calls[4].body), {});
+    late.resolve(sse(["done", envelope()]));
+    assert.equal((await pending).status, "stopped");
+    assert.equal(client.getState().ticket, ticket);
+    assert.equal((await client.recover()).status, "completed");
+    assert.equal(calls.filter(c => c.method === "POST").length, 3);
+  }, { useEventStream: true });
+});
+
+test("title previews allow a full page of 20 but never change selected conversation", async () => {
+  const values = Object.fromEntries(Array.from({ length: 20 }, (_, i) =>
+    ["conversation-" + i.toString(16).padStart(32, "0"), "Resumo " + i]));
+  const page = previews => response({ schema_version: "jarvis-local-conversation-previews-v1", previews });
+  await run([response(session()), page(values), page({ ...values, invalid: "extra" }),
+    page({ unknown: "invalid" }), ...initial().slice(1)], async ({ client, calls }) => {
+    await client.initialize();
+    assert.deepEqual(await client.readConversationPreviews({ before: "44" }), values);
+    assert.equal(calls[1].url, "/api/conversations/previews/page/44");
+    assert.equal(calls[1].headers["X-Jarvis-CSRF"], csrf);
+    await assert.rejects(client.readConversationPreviews(), /invalid_response/);
+    await assert.rejects(client.readConversationPreviews(), /invalid_response/);
+    await client.submit(query);
+    assert.equal(calls[4].headers["X-Jarvis-Conversation"], undefined);
+  });
+});
+
+test("native account rejects extra fields, local engines and untrusted replies", async () => {
+  const probe = {action:"status",model_ref:"default",consent:true};
+  const bad = [{status:"login_required"}, {status:"authenticated",email:"private-test"},
+    {status:"login_required",challenge:"z".repeat(32)}, {status:"refused",url:"private-test"}];
+  await run([response(session()), ...bad.map(v=>response(v))], async ({client,calls,states})=>{
+    await client.pair(secret);
+    for (const delta of [{consent:false},{model_ref:"ollama-qwen"},{model_ref:"lmstudio"},
+      {path:"other"},{action:"login"},{action:"login",challenge:"!"},{challenge:"a".repeat(32)}]) {
+      await assert.rejects(client.nativeAccountRequest({...probe,...delta}), /invalid_response/);
+    }
+    assert.equal(calls.length,1);
+    for (const _ of bad) await assert.rejects(client.nativeAccountRequest(probe), /invalid_response/);
+    assert.equal(calls.length,1 + bad.length);
+    assert.ok(!JSON.stringify(states).includes("private-test"));
+  });
+});
+
+test("native account checks are explicit, paired, separate and not persisted", async () => {
+  const probe = {action:"status",model_ref:"codex-agent",consent:true};
+  const pending = {status:"login_required",challenge:"a".repeat(32)};
+  const signIn = {...probe,action:"login",challenge:pending.challenge};
+  await run([response(session()), response(pending), response({status:"authenticated"})],
+    async ({client,calls,states}) => {
+      await client.pair(secret);
+      assert.deepEqual(await client.nativeAccountRequest(probe),pending);
+      assert.deepEqual(await client.nativeAccountRequest(signIn),{status:"authenticated"});
+      assert.equal(calls.length,3);
+      for (const row of calls.slice(1)) {
+        assert.equal(row.method,"POST");
+        assert.equal(row.url,"/api/native-account");
+        assert.equal(row.headers["X-Jarvis-CSRF"],csrf);
+      }
+      assert.deepEqual(calls.slice(1).map(r=>JSON.parse(r.body)),[probe,signIn]);
+      assert.ok(!JSON.stringify(states).includes(pending.challenge));
+    });
+});
+
 test("native full flow authenticates, issues exactly one ticket and one analysis, exact canonical final", async () => {
   await run(initial(), async ({ client, calls }) => {
     await client.initialize(); const state = await client.submit(query);
@@ -185,6 +323,101 @@ test("reload initializes last_ticket but only explicit recover polls result", as
       assert.equal(client.getState().ticket, ticket); await client.recover(); assert.equal(client.getState().status, "completed");
       assert.ok(calls.every((call) => call.method === "GET"));
     });
+});
+test("session restoration reads the last completed ticket atomically, without POST or intermediate ready", async () => {
+  await run([response(session({ last_ticket: ticket })), response(envelope())], async ({ client, calls, states }) => {
+    const state = await client.restoreSession();
+    assert.equal(state.status, "completed"); assert.deepEqual(state.result, result());
+    assert.deepEqual(calls.map(({ url, method }) => [url, method]),
+      [["/api/session", "GET"], ["/api/results/" + ticket, "GET"]]);
+    assert.deepEqual(states.map(({ status }) => status), ["connecting", "waiting", "completed"]);
+    assert.equal(calls[1].headers["X-Jarvis-CSRF"], csrf);
+  });
+});
+test("restoration with no current ticket stays ready and never looks up expired history", async () => {
+  await run([response(session())], async ({ client, calls }) => {
+    const state = await client.restoreSession();
+    assert.equal(state.status, "ready"); assert.equal(state.ticket, null); assert.equal(state.result, null);
+    assert.equal(calls.length, 1);
+  });
+});
+test("restoration polls an existing running job and blocks duplicate restoration/submission", async () => {
+  const gate = deferred();
+  await run([response(session({ last_ticket: ticket })), () => gate.promise, response(envelope())],
+    async ({ client, calls }) => {
+      const pending = client.restoreSession(); await flush();
+      assert.equal(client.getState().status, "waiting");
+      await client.restoreSession(); await client.submit(query); assert.equal(calls.length, 2);
+      gate.resolve(response(envelope("running"))); await pending;
+      assert.equal(client.getState().status, "completed"); assert.equal(calls.length, 3);
+      assert.ok(calls.every(({ method }) => method === "GET"));
+    });
+});
+for (const status of ["issued", "failed"]) test(`restoration of ${status} job never resubmits`, async () => {
+  await run([response(session({ last_ticket: ticket })), response(envelope(status))], async ({ client, calls }) => {
+    const state = await client.restoreSession();
+    assert.equal(state.status, status === "issued" ? "stopped" : "failed");
+    assert.equal(state.errorCode, "analysis_outcome_unknown"); assert.equal(state.result, null);
+    assert.equal(calls.length, 2); assert.ok(calls.every(({ method }) => method === "GET"));
+  });
+});
+for (const code of ["analysis_ticket_refused", "session_refused", "csrf_refused"]) {
+  test(`restoration refuses ${code} without reissuing a ticket`, async () => {
+    await run([response(session({ last_ticket: ticket })), response({ error_code: code }, 401)],
+      async ({ client, calls }) => {
+        const state = await client.restoreSession(); assert.equal(state.result, null);
+        assert.equal(state.errorCode, code); assert.equal(calls.length, 2);
+        if (code !== "analysis_ticket_refused") assert.equal(state.sessionRef, null);
+      });
+  });
+}
+test("an expired restored job remains a failed envelope, not a new request", async () => {
+  await run([response(session({ last_ticket: ticket })),
+    response(envelope("failed", { error_code: "analysis_expired" }))], async ({ client, calls }) => {
+    const state = await client.restoreSession(); assert.equal(state.status, "failed");
+    assert.equal(state.errorCode, "analysis_expired"); assert.equal(state.result, null);
+    assert.ok(calls.every(({ method }) => method === "GET"));
+  });
+});
+test("restoration rejects a foreign session before fetching the ticket", async () => {
+  await run([response(session()), response(session({ session_ref: "session://web-live/" + "f".repeat(32),
+    last_ticket: ticket }))], async ({ client, calls }) => {
+    await client.initialize(); const state = await client.restoreSession();
+    assert.equal(state.errorCode, "foreign_session"); assert.equal(state.ticket, null);
+    assert.equal(calls.length, 2);
+  });
+});
+test("restoration pins the first result schema and refuses a later schema switch", async () => {
+  await run([response(session({ last_ticket: ticket })), response(envelope("running")),
+    response(envelope("running", { schema_version: "jarvis-local-conversation-v1" }))], async ({ client, calls }) => {
+    const state = await client.restoreSession(); assert.equal(state.result, null);
+    assert.equal(state.errorCode, "invalid_response"); assert.equal(calls.length, 3);
+  });
+});
+for (const action of ["stop", "pagehide", "disconnect"]) {
+  test(`${action} fences a late restored result`, async () => {
+    const gate = deferred();
+    await run([response(session({ last_ticket: ticket })), () => gate.promise,
+      ...(action === "disconnect" ? [response({ status: "disconnected" })] : [])], async ({ client, calls }) => {
+      const pending = client.restoreSession(); await flush(); const lookup = calls[1];
+      if (action === "stop") client.stopWaiting();
+      else if (action === "pagehide") client.pageHide(); else await client.disconnect();
+      assert.equal(lookup.signal.aborted, true); gate.resolve(response(envelope())); await pending;
+      assert.equal(client.getState().result, null);
+      assert.equal(calls.filter(({ method }) => method === "POST").length, action === "disconnect" ? 1 : 0);
+    });
+  });
+}
+test("restoration keeps the ordinary bounded wait and never extends session lifetime", async () => {
+  const gate = deferred(); let now = 0;
+  await run([response(session({ last_ticket: ticket, expires_in_seconds: 1 })), () => gate.promise],
+    async ({ client, calls }) => {
+      const state = await client.restoreSession(); assert.equal(state.errorCode, "wait_timeout");
+      assert.equal(calls[1].signal.aborted, true);
+      now = 1000; await client.submit(query);
+      assert.equal(client.getState().errorCode, "session_expired"); assert.equal(calls.length, 2);
+      gate.resolve(response(envelope())); await flush(); assert.equal(client.getState().result, null);
+    }, { now: () => now, waitTimeoutMs: 10 });
 });
 test("foreign session on recovery discards content/ticket/context before result fetch", async () => {
   await run([...initial(), response(session({ session_ref: "session://web-live/" + "f".repeat(32), last_ticket: ticket }))],

@@ -9,7 +9,7 @@ class Element {
     this.open = false; this.dataset = {}; this.events = new Map(); this.textContent = ""; }
   addEventListener(name, fn) { this.events.set(name, fn); }
   removeEventListener(name) { this.events.delete(name); }
-  setAttribute() {}
+  setAttribute(name, value) { (this.attributes ??= {})[name] = value; }
   focus() { this.focused = true; }
   trigger(name) { return this.events.get(name)?.({ target: this }); }
 }
@@ -27,7 +27,8 @@ function scene() {
     dispose: () => calls.push("dispose"), updateCore: (value) => calls.push(["core", value]),
     arm: async () => { calls.push("arm"); }, setAutoSpeak: (value) => { calls.push(["auto", value]); set({ autoSpeak: value }); },
     playPending: () => calls.push("play") };
-  const controls = createLiveVoiceControls({ document: { getElementById: node }, request() { assert.fail("no direct HTTP"); },
+  node("live-voice-apply").before = item => nodes.set(item.id, item);
+  const controls = createLiveVoiceControls({ document: { getElementById: node, createElement: () => new Element() }, request() { assert.fail("no direct HTTP"); },
     createVoice(value) { options = value; return voice; }, beforeVoice: () => calls.push("arbitrate"),
     onVoiceState: (value) => visual.push(value.status) });
   return { controls, node, calls, set, visual, transcript: (text) => options.onTranscript(text),
@@ -43,6 +44,31 @@ test("real markup has explicit disabled capture and opt-in speech; no permission
   await s.node("live-voice-enable").trigger("click");
   assert.equal(s.node("live-mic-start").disabled, false);
   assert.equal(s.calls.filter((item) => item === "capture").length, 0);
+});
+test("voice hints match the actual capture action; phase changes do not request microphone access", async () => {
+  const s = scene(), mic = s.node("live-mic-start"), panel = s.node("live-voice-section");
+  s.paired();
+  assert.match(mic.attributes.title, /Preparar voz local/);
+  await s.node("live-voice-enable").trigger("click");
+  assert.equal(panel.dataset.voiceState, "ready");
+  for (const [status, expected] of [["recording", /Encerrar gravação/], ["capture_ready", /Transcrever gravação/]]) {
+    s.set({ status });
+    assert.equal(panel.dataset.voiceState, status);
+    assert.match(mic.attributes.title, expected);
+    assert.equal(mic.attributes.title, mic.attributes["aria-label"]);
+  }
+  s.set({ status: "transcribing" });
+  assert.equal(mic.disabled, true);
+  assert.match(mic.attributes.title, /Transcrevendo/);
+  s.set({ status: "idle", pendingSpeech: true });
+  assert.equal(panel.dataset.voiceState, "armed");
+  s.set({ pendingSpeech: false, asrEnabled: false });
+  assert.match(mic.attributes.title, /Transcrição local indisponível/);
+  assert.equal(mic.disabled, true);
+  s.controls.updateCore({ paired: false, status: "disconnected" });
+  assert.equal(panel.dataset.voiceState, "idle");
+  assert.match(mic.attributes.title, /Pareie/);
+  assert.equal(s.calls.includes("capture"), false);
 });
 test("microphone and response playback explicitly arbitrate the manual audio player", async () => {
   const s = scene(); s.paired(); await s.node("live-voice-enable").trigger("click");
@@ -90,4 +116,48 @@ test("hide and disposal clear review and remove every input listener", () => {
   assert.equal(s.node("live-voice-transcript").value, "");
   s.controls.dispose(); const before = s.calls.length;
   s.node("live-mic-start").trigger("click"); assert.equal(s.calls.length, before);
+});
+
+test("armed narration can be stopped while the textual response is still pending", () => {
+  const s = scene(); s.paired("one", "waiting");
+  s.set({ pendingSpeech: true });
+  assert.equal(s.node("live-voice-cancel").disabled, false);
+  assert.match(s.node("live-voice-status").textContent, /aguardando a resposta/);
+  s.node("live-voice-cancel").trigger("click");
+  assert.deepEqual(s.calls.slice(-1), ["cancel"]);
+  s.set({ pendingSpeech: false });
+  assert.equal(s.node("live-voice-cancel").disabled, true);
+});
+
+test("review opens both disclosures, appends explicitly and drops prior request grants", () => {
+  const s = scene(); s.paired();
+  const query = s.node("live-query"), choice = s.node("live-dialogue-consent");
+  query.value = "Introdução"; choice.checked = true;
+  let inputs = 0;
+  query.dispatchEvent = e => { assert.equal(e.type, "input"); inputs++; };
+  s.transcript("Segunda parte");
+  assert.ok(s.node("studio-voice").open && s.node("live-voice-options").open);
+  assert.match(s.node("live-voice-apply").textContent, /Substituir rascunho/);
+  const append = s.node("voice-append");
+  assert.ok(!append.hidden && !append.disabled);
+  append.trigger("click");
+  assert.equal(query.value, "Introdução\nSegunda parte");
+  assert.equal(inputs, 1); assert.equal(choice.checked, false);
+  query.value = "x".repeat(4000); query.trigger("input");
+  assert.ok(append.disabled);
+  append.trigger("click");
+  assert.equal(query.value.length, 4000); assert.equal(inputs, 1);
+  s.controls.dispose(); append.trigger("click"); assert.equal(inputs, 1);
+});
+
+test("phase feedback distinguishes recording, retained capture and local transcription", () => {
+  const s = scene(); s.paired();
+  for (const phase of ["recording", "capture_ready", "transcribing", "playing", "idle"]) {
+    s.set({status:phase});
+    assert.equal(s.node("live-voice-status").dataset.phase, phase);
+    assert.equal(s.node("live-mic-start").dataset.phase, phase);
+    if (phase === "recording") assert.match(s.node("live-mic-finish").textContent, /Parar e transcrever/);
+    assert.equal(s.node("live-mic-finish").disabled, !["recording","capture_ready"].includes(phase));
+  }
+  assert.equal(s.calls.includes("capture"), false);
 });

@@ -5,12 +5,15 @@ from dataclasses import FrozenInstanceError, replace
 from threading import Event
 
 import pytest
+from inference_service.native_tool_format import native_tool_payload
+from inference_service.tool_loop_format import tool_loop_request_kinds
 
 from shared.model_inference import InferenceResult
 from shared.model_tool_loop import (
     ToolAuthorization,
     ToolCall,
     ToolCitation,
+    ToolHistoryTurn,
     ToolLoopContext,
     ToolObservation,
     call_fingerprint,
@@ -90,6 +93,66 @@ def assert_discarded(outcome):
     assert outcome.observations == ()
     assert outcome.analysis == ""
     assert outcome.citations == ()
+
+
+@pytest.mark.parametrize("required,limit,direct", [
+    ((), 2, True), (("documentation",), 2, True), (CONTEXT.resource_ids, 1, True),
+    (CONTEXT.resource_ids, 2, 1), (("documentation", "foreign"), 2, True),
+])
+def test_direct_reads_need_an_exact_host_contract(required, limit, direct):
+    h = Harness()
+    result = h.run(required_reports=required, grounded_recall=True, max_tool_calls=limit,
+                   direct_required_reads=direct)
+    assert result.error_code == "invalid_configuration"
+    assert not h.authorizations and not h.executions and not h.port.requests
+
+
+@pytest.mark.parametrize("blocked", CONTEXT.resource_ids)
+def test_direct_read_block_cannot_disclose_or_suppress_the_other_report(blocked):
+    h = Harness()
+
+    def decide(call):
+        grant = h.authorize(call)
+        return replace(grant, decision="block") if call.resource_id == blocked else grant
+
+    result = h.run(required_reports=CONTEXT.resource_ids, grounded_recall=True, max_tool_calls=2,
+                   direct_required_reads=True, authorize=decide)
+    assert result.status == "partial"
+    assert [call.resource_id for call in h.authorizations] == list(CONTEXT.resource_ids)
+    assert [call.resource_id for call, _ in h.executions] == [
+        name for name in CONTEXT.resource_ids if name != blocked
+    ]
+    assert not h.port.requests
+
+
+@pytest.mark.parametrize("stop", ["cancel", "deadline", "revoked"])
+def test_direct_reads_recheck_every_boundary(stop):
+    h = Harness()
+
+    def execute(call, grant):
+        observed = h.execute(call, grant)
+        if stop == "deadline":
+            h.now = 85
+        elif stop == "cancel":
+            h.cancel.set()
+        else:
+            h.allowed = False
+        return observed
+
+    result = h.run(required_reports=CONTEXT.resource_ids, grounded_recall=True, max_tool_calls=2,
+                   timeout_seconds=85, direct_required_reads=True, execute=execute)
+    assert_discarded(result)
+    assert len(h.authorizations) == len(h.executions) == 1 and not h.port.requests
+
+
+def test_remaining_time_never_exceeds_original_budget_across_binary_boundary():
+    harness = Harness()
+    harness.now = 32648.001
+    assert harness.now + 120.0 - harness.now > 120.0
+    outcome = harness.run(timeout_seconds=120.0)
+    assert outcome.status == "completed"
+    assert [request.timeout_seconds for request in harness.port.requests] == [120.0, 120.0]
+    assert len(harness.executions) == 1
 
 
 def test_complete_loop_returns_verified_quote_and_real_observation_to_model():
@@ -531,17 +594,89 @@ def test_failure_after_observation_does_not_return_partial_prose_or_quotes():
     assert len(harness.executions) == 1
 
 
-def test_oversized_model_message_and_context_are_bounded():
+def test_oversized_model_message_is_bounded():
     harness = Harness(["x" * 8_001])
     assert harness.run().error_code == "invalid_model_message"
-    harness = Harness([proposal("one"), proposal("two"), final("two")])
+
+
+@pytest.mark.parametrize(("fill", "query_size", "expected_reads"), [
+    ("a", 1900, 1), ('"', 1900, 1), ("a", 250, 2),
+])
+def test_context_budget_preserves_finalization_before_offering_another_read(
+    fill, query_size, expected_reads,
+):
+    context = replace(
+        CONTEXT, query="q" * query_size, resource_ids=("documentation", "observability", "third"),
+        history=(ToolHistoryTurn("Preference specified.", "h" * 3979),),
+    )
+    markers = {"documentation": "docs", "observability": "signals", "third": "other"}
+    report_texts = {key: marker + fill * (8192 - len(marker))
+                    for key, marker in markers.items()}
+
+    def next_step(request):
+        content = request.messages[0].content
+        assert len(content) <= 30_000
+        payload = json.loads(content)
+        assert payload["history"] == [{"query": "Preference specified.", "response": "h" * 3979}]
+        progress = payload["continuation"]
+        observed = payload["observations"]
+        for item in observed:
+            assert item["text"] == report_texts[item["resource_id"]]
+        if not progress["final_required"]:
+            value = proposal(progress["suggested_call_id"], progress["unread_resource_ids"][0])
+        else:
+            assert progress["allowed_response_kinds"] == ["final"]
+            assert "To read:" not in request.instructions
+            assert tool_loop_request_kinds(content) == ("final",)
+            assert native_tool_payload(content)["tool_choice"] == {
+                "type": "function", "function": {"name": "submit_analysis"},
+            }
+            value = final(observed[0]["call_id"], markers[observed[0]["resource_id"]])
+        return InferenceResult(request.request_id, request.model, "fixture", "completed",
+                               json.dumps(value))
+
+    harness = Harness([next_step] * 4, context)
 
     def execute(call, authorization):
-        return replace(harness.execute(call, authorization), text='"' * 8_000)
+        return replace(harness.execute(call, authorization), text=report_texts[call.resource_id])
 
     outcome = harness.run(execute=execute)
+    assert outcome.status == "completed", outcome.error_code
+    assert len(harness.executions) == len(outcome.observations) == expected_reads
+    assert len(harness.authorizations) == 2 * expected_reads
+    assert len(harness.port.requests) == expected_reads + 1
+    assert outcome.citations == (ToolCitation("read-report-1", "docs"),)
+
+
+def test_refuses_context_without_room_for_a_first_read_before_dispatch():
+    harness = Harness(context=replace(CONTEXT, query="q" + "\x01" * 3999))
+    outcome = harness.run()
     assert outcome.error_code == "model_context_too_large"
-    assert len(harness.port.requests) == 2
+    assert harness.port.requests == harness.authorizations == harness.executions == []
+    assert_discarded(outcome)
+
+
+def test_context_budget_is_enforced_even_if_model_proposes_another_read():
+    harness = Harness([proposal("one"), proposal("two", "observability")])
+
+    def execute(call, authorization):
+        return replace(harness.execute(call, authorization), text='"' * 8192)
+
+    outcome = harness.run(execute=execute)
+    assert outcome.error_code == "tool_call_limit"
+    assert len(harness.executions) == 1 and len(harness.authorizations) == 2
+    assert_discarded(outcome)
+
+
+def test_observation_expanding_beyond_reserved_json_size_cannot_enter_model_context():
+    harness = Harness()
+
+    def execute(call, authorization):
+        return replace(harness.execute(call, authorization), text="q" + "\x01" * 8191)
+
+    outcome = harness.run(execute=execute)
+    assert outcome.error_code == "invalid_observation"
+    assert len(harness.port.requests) == 1
     assert_discarded(outcome)
 
 

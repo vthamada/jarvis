@@ -189,11 +189,11 @@ for (const digest of [async () => { throw new Error("PRIVATE_CRYPTO_SECRET"); },
     }, { digest });
   });
 }
-test("reload requires GET recovery and does not decode a result during boot", async () => {
-  await withApp([response(session({ last_ticket: ticket })), response(session({ last_ticket: ticket })), response(envelope())],
-    async ({ node, calls, hashes, click }) => {
-      assertCleared(node); assert.equal(hashes.length, 0); await click("live-recover");
+test("reload restores and validates the existing projection by GET during boot", async () => {
+  await withApp([response(session({ last_ticket: ticket })), response(envelope())],
+    async ({ node, calls, hashes }) => {
       await waitFor(() => node("live-projection").hidden === false);
+      assert.equal(hashes.length, 1); assert.equal(calls.length, 2);
       assert.equal(node("live-projection-analysis").textContent, analysis); assert.equal(node("live-final").textContent, final().response_text);
       assert.ok(calls.every((call) => call.method === "GET"));
     });
@@ -213,7 +213,7 @@ for (const action of ["stop", "disconnect", "pagehide", "bfcache", "refresh", "r
     const responses = flow();
     if (action === "disconnect") responses.push(response({ status: "disconnected" }));
     if (["bfcache", "refresh", "recover"].includes(action)) responses.push(response(session({ last_ticket: ticket })));
-    if (action === "recover") responses.push(response(envelope("failed", { error_code: "analysis_outcome_unknown" })));
+    if (["recover", "bfcache"].includes(action)) responses.push(response(envelope("failed", { error_code: "analysis_outcome_unknown" })));
     await withApp(responses, async ({ node, submit, click, page, finishHashes }) => {
       await submit(); await begun; assert.equal(node("live-final").textContent, final().response_text); assertCleared(node);
       if (action === "stop") await click("live-stop"); else if (action === "disconnect") await click("live-disconnect");
@@ -279,6 +279,8 @@ test("absolute session expiration fences a pending SHA and clears all projected/
     await new Promise((yes) => setTimeout(yes, 1050)); gate.resolve(); await finishHashes(); assertCleared(node);
     assert.equal(node("live-final").textContent, ""); assert.equal(node("live-query").value, "");
     assert.equal(node("live-ticket").textContent, ""); assert.match(node("live-notice").textContent, /expirou/);
+    assert.match(node("live-notice").textContent, /reinicie o servidor/i);
+    assert.match(node("live-notice").textContent, /histórico/i);
     assert.equal(calls.length, 4);
   }, { digest: async (...args) => { await gate.promise; return webcrypto.subtle.digest(...args); } });
 });

@@ -1,5 +1,2404 @@
 # HANDOFF
 
+## 2026-12-16 · Browser Live, somente laboratório
+
+- [Execução e reversão](docs/operations/browser-mission.md): navegação pelo
+  estado visível, proposta de especialista vinculada à missão e Pulse local
+  pareado para consulta e cancelamento. Nenhuma conta ou URL externa.
+- A Alpha em separado recebe somente a leitura conjunta de identidade e
+  afinidade na emissão de tickets, sem cache de autoridade entre requisições.
+  Não inferir aceite físico do navegador a partir de testes com transporte
+  substituído ou do gate da Alpha.
+
+## 2026-12-16 · Candidata browser, fora da Alpha distribuível
+
+- [Missão de navegador](docs/operations/browser-mission.md): fila local
+  opt-in, leitura de formulário dinâmico em Chromium isolado, verificação
+  determinística por segundo perfil do Core, recibo persistido. Sem LLM,
+  rede do convidado, site de terceiros ou promoção ao chat diário.
+- Não empacotar esta candidata como Alpha sem revisar o inventário, a
+  imagem e o gate próprio. A execução do gate da Alpha não valida este delta.
+
+## 2026-12-16 · Alpha privada, candidata isolada
+
+- [Instalação local e aceite](docs/operations/private-alpha.md): Windows x64
+  com Python embarcado ou Linux com Python e SQLite do sistema. Sem contas
+  externas, distribuição, troca de provedor ou migração de históricos.
+- Memória de grupo Qwen: projeção compacta no transporte local validado.
+  Não atribuir ganho de tempo à redução de bytes sem repetir a missão real.
+- [Comparação WOLF](docs/operations/wolf-alpha-review.md): instalação por
+  versão e inventário, sem adotar o executor nem copiar o perfil.
+
+## 2026-12-16 · Fluidez e teste privado
+
+No grupo adaptativo local Qwen, o contrato explícito de todas as fontes
+seleciona a coleta pelo Core antes da síntese. Sem esse contrato permanece
+a decisão normal do modelo. A interface reduz atualizações repetidas e
+confere o histórico ao cancelar. [Missão](docs/operations/supervised-mission.md)
+e [critérios de beta individual](docs/operations/private-beta-readiness.md).
+Perfis locais puros usam a pasta do usuário Windows; conhecimento padrão
+é resolvido na árvore da aplicação. Não há aceite de instalador nem de
+acesso remoto multiusuário.
+
+## 2026-12-16 · Pulse e devolução com fontes · candidata Premium
+
+O autor pode receber a própria análise e citações do Core ao fechar a
+revisão. Consentimento separado, sem ampliar as leituras do revisor.
+Fontes na conversa, parecer separado; Live segue local. A opção é
+desligada por padrão. Ver [operação e limites](docs/operations/supervised-mission.md).
+Não inferir êxito de modelo ou aprovação do gate pelo recibo HTTP.
+
+## 2026-12-16 · Live e admissão nativa na União
+
+Na conversa pareada, Live abre por gesto uma janela local, com indicação
+de mudanças por região, pausa, interrupção e comandos de voz confirmados.
+Não é compreensão semântica nem controle remoto. O adaptador nativo inclui
+o digest revisado de 0.178.0-alpha.5; sem alterar catálogo, relay ou conta.
+Ver [operação e rollback](docs/operations/supervised-mission.md).
+Missão simulada, aceitação em navegador e prova por modelo são distintas;
+consultar os recibos da rodada live-1612 antes de considerar promoção.
+
+## 2026-12-16 · Missão supervisionada na União
+
+Pulse sugere um destinatário inequívoco sem envio automático e exibe a memória
+da missão quando a análise e a revisão estão na página. Pilotos fora do fluxo
+padrão: leituras sintéticas paralelas com retomada por item e intervenção
+humana no leitor de loopback. Não habilitam escrita, provedores ou desktop.
+Ver [operação, teste e reversão](docs/operations/supervised-mission.md).
+O recibo do standard da rodada anterior não cobre estas mudanças.
+
+## 2026-12-16 · União local: estabilidade HTTP e encerramento MCP
+
+Cada consulta de ticket confere o workspace e lê seleção e identidade no mesmo
+SELECT. Cada página de grupo abre, sob demanda, um par de conexões somente
+leitura; os vínculos e recibos continuam verificados por resposta. Não há
+reuso entre requisições. Os testes de perda do 202 fecham explicitamente a
+saída do socket e exigem uma única confirmação interceptada. Mantidos os 2 s.
+No MCP, só a limpeza do diretório próprio após encerramento tolera brevemente
+WinError 32. Erro persistente falha; nenhuma chamada é repetida.
+
+Quatro casos HTTP antes intermitentes e duas regressões passaram isoladamente.
+O resultado integral exige o recibo do standard desta revisão. Sem promoção.
+Para reverter, usar a candidata anterior; não há migração de banco.
+
+## Pulse e App Shell · consolidação local
+
+Candidata local, sem publicação. A interface consulta os modos do perfil após
+parear, sem substituir a autorização individual. Histórico com títulos do primeiro
+turno e busca lateral, ajustes modais, fases SSE com consulta do mesmo ticket
+quando a transmissão cai. Parar de aguardar não cancela; solicitar cancelamento
+não garante reversão. A recuperação no grupo só consulta, sem repetir o envio.
+Ver docs/operations/pulse-app-shell.md. Para reverter, iniciar a candidata Prisma
+anterior. Não migrar dados ou mesclar perfis entre as cópias.
+
+## 2026-12-14 · Pulse + Neon, segunda consolidação local (Prisma)
+
+Base Neon + Pulse isolada; reuso seletivo das mudanças posteriores do Gemini. Não substituir diretamente a pasta Web ou o repositório de memória do checkout: a candidata conserva grupos por etapas, retomada, agentes e validação concorrente de revisões. Consulta autenticada das capacidades do destino (não é autorização); autocomplete com invalidação de consentimentos; aviso de expiração; ajustes de tablet e 320 px. Uma única busca local Ctrl+K, atalhos do Pulse e salto de leitura já existente. A aba Painel mantém os hologramas fora da conversa.
+
+O inventário local é somente leitura; o gate exige Node além do Python. Ver docs/operations/agent-providers.md e o registro PRISMA.md no laboratório para limites, testes e reversão. Não promovido.
+
+## 2026-12-14 · Neon + Pulse (candidata local, não promovida)
+
+Consolidação isolada sobre Pulse. Mantém o fluxo de grupo por etapas, consentimento por envio, recuperação de ticket e ditado revisável. Integra leitura estruturada, horários, estado da espera, rótulo do motor, edição de agentes e ajustes responsivos. Sem alteração de provedor, credenciais ou Core. A consulta ao Gemini 4 Neon High via Antigravity foi separada: a sessão indicada pelo usuário não estava na listagem da CLI. A versão Pulse permanece disponível para reversão. Ver registro e evidências no laboratório local, NEON-PULSE.md.
+
+### 2026-12-13 — Pulse (cópia de avaliação local)
+
+Sala coletiva com destinatário destacado e atalho após consentimento. O chat diferencia envio,
+espera e interrupção sem simular tokens. A transcrição pode ser anexada ao rascunho ou substituí-lo,
+sem enviar. Validar em ambiente sintético; microfone físico e latência de modelo não aferidos.
+Reversão no laboratório: selecionar novamente a cópia Lumen, sem migrar dados.
+
+## Conversa, rascunho e leitura · 13/12/2026
+
+Laboratório jarvis-lumen sobre jarvis-orbit. Sem integração. As ações da
+lateral agora protegem rascunhos antes de mudar de conversa. Hora local,
+realce do agente, memória destacada e código como texto são projeções da UI.
+O ensaio local usa o Core e duas propostas sintéticas, sem acesso a contas.
+Não promover sem standard desta versão. Ver docs/operations/agent-providers.md.
+
+## Interface de conversa e agentes · 13/12/2026
+
+Cópia de laboratório jarvis-orbit, derivada de jarvis-personal. Reutiliza
+componentes, permissões e transporte existentes. Sem ativar provedores.
+Os 70 testes Python da Web passaram, incluindo a bateria JS. Ensaio
+Edge local: dupla de agentes, grupo, troca de vista, filtro, autorização,
+abertura e uma resposta simulada com cópia em memória. Sem microfone real.
+Standard desta candidata ainda necessário antes de integrar.
+
+## Conversa e Painel — 13/12/2026 · laboratório isolado
+
+`jarvis-personal` deriva de `jarvis-engine-choice`. Mesma sessão, dois modos de
+visualização. Ver [operação](docs/operations/agent-providers.md). Nenhum provedor
+novo ativado. O standard aprovado da cópia anterior não homologa esta versão.
+Separadamente: sondagem explícita de sessão e encerramento de leitores do Codex.
+
+## Sessões pessoais e seletor — 13/12/2026
+
+Atualiza o piloto abaixo: Claude Code e Antigravity ACP passaram pelos
+quatro casos reais sintéticos, seis turnos cada. Não reutilizar as cotas.
+São provas individuais de terminal, não provedores habilitados na Web.
+O seletor abre uma conversa nova com um agente já configurado, sem alterar
+o modelo do histórico anterior. Veja docs/operations/agent-providers.md.
+Dois testes de retomada agora isolam relógios e dependências do subprocesso;
+sem mudança de prazo de produção. Exigir standard próprio antes da promoção.
+
+## Motores pessoais · piloto isolado · 2026-12-13
+
+Ver [operação](docs/operations/agent-providers.md). Inventário e comparação
+locais, CLI somente. Codex nativo 0.177.4: prova real em ambos os fluxos,
+quatro casos cada. ACP/Antigravity e Claude Code: testes de contrato, não
+homologados com contas reais. Nenhum novo destino ativado na Web UI.
+O gate rápido não substitui o standard. Não promover este recorte ainda.
+
+## Grupo por etapas — piloto isolado — 2026-12-13
+
+[Operação](docs/operations/agent-providers.md). O modo opcional autoriza
+um destinatário por vez. Preserva o saldo, a sala, a ordem e as entregas
+após reinício. Não converte pedidos antigos. Continua pendente a validação
+com motores reais e o gate standard desta cópia. Não promover automaticamente.
+
+## Retomada no intervalo entre agentes — cópia isolada — 2026-12-12
+
+[Operação e limites](docs/operations/agent-providers.md). Em grupos
+adaptativos, envios iniciais com chave e 2–3 destinatários registram a
+tentativa antes da inferência e confirmam a entrega junto do consumo.
+Reutiliza o recibo, o verificador de memória do Core e o banco da sala.
+Só há retomada consentida para o restante não iniciado; manter recusas
+quando houver incerteza. Piloto local sem integração, serviços reais ou
+promoção. Não estender a operações com efeitos externos.
+
+## Cobertura explícita na sala — piloto isolado — 2026-12-12
+
+Veja [operação e reversão](docs/operations/agent-providers.md). Exigência
+opcional por envio, sem nova permissão. Recibo e resposta parcial ficam
+vinculados ao mesmo pedido no SQLite. Reabrir não refaz inferências nem
+leituras; confere o contrato com a admissão, citações e eventos. Sem
+evidência, nenhuma resposta. Não encaminhar parciais. Provas locais com
+transporte sintético; manter desligado por padrão e sem promoção.
+
+## Pergunta aberta a um agente na sala — piloto isolado — 2026-12-12
+
+O [iniciador](docs/operations/agent-providers.md) aceita `--adaptive-groups`
+sem alterar o padrão. O grupo usa o mesmo turno adaptativo da conversa
+individual somente para um destinatário inicial elegível. Sem histórico
+ambiente nesse turno; em sala mista também sem lembrança canônica. Revisão
+continua explícita, sem ferramentas. O histórico usa o formato gravado.
+Na conversa pessoal, o navegador confere a primeira seleção automática com
+o ticket e a resposta persistida antes de voltar a oferecer relatórios.
+Provas sintéticas com Core e SQLite, reinício, dois servidores loopback e
+Edge na conversa pessoal. Não comprovam modelo real nem liberação.
+
+## Conversa pessoal com LM Studio — piloto isolado — 2026-12-12
+
+No [iniciador](docs/operations/agent-providers.md), opção 3 ou
+`--chat studio --studio ID`. Reutiliza o perfil de agentes, com o mesmo
+limite por processo, sem exigir outro motor. A Web identifica a rota, mas
+não escolhe o servidor. Dois limites Qwen agora impedem a abertura.
+Verificado por HTTP com respostas programadas, ferramentas e histórico
+reais em banco descartável. Falta validar modelo real e standard desta cópia.
+
+## Seletor local opcional — 2026-12-12
+
+No [menu de execução](docs/operations/agent-providers.md), o operador
+pode listar instâncias de conversa carregadas no LM Studio e conferir a
+escolha antes de abrir o workspace. Sem descoberta automática na prévia
+ou transferência de login. Testes com instâncias simuladas e servidor HTTP
+descartável. Não comprova um modelo, autenticação ou saldo de uso reais.
+
+## Consulta de interrupções em equipes — piloto local — 2026-12-12
+
+Na [sala](docs/operations/agent-providers.md), a lista de pedidos em aberto
+não depende da janela recente. A leitura não despacha trabalho. No teste
+com HTTP e SQLite, houve um encerramento explícito e 61 outras pendências
+intactas após reiniciar. Provedor e DOM de teste. Não promover com base no
+standard de outra versão.
+
+## Primeiro envio do grupo — piloto local — 2026-12-12
+
+O [painel de equipes](docs/operations/agent-providers.md) negocia recibos
+para a mensagem inicial e permite encerrar um pedido interrompido visível,
+não repetir o trabalho. Verificação com Web, HTTP e SQLite reais, DOM e
+provedor sintéticos. Sem migração. Não promover sem standard desta cópia.
+
+## Início assistido de equipes — piloto local — 2026-12-12
+
+Use [o menu](docs/operations/agent-providers.md) para escolher o chat, os
+destinos adicionais e, separadamente, a recuperação de login. Sem `--run`,
+somente prévia. Cada início do menu exige aprovação para um novo orçamento
+de processo antes de abrir um histórico segregado pela equipe configurada.
+O host convencional não ganhou permissões nem migrações. Não transferir
+uma campanha encerrada, conta do desktop ou conversa de outra equipe.
+Validar em dados sintéticos antes de qualquer uso real autorizado.
+
+## Sessão nativa na Web — piloto local — 2026-12-12
+
+Em [Meus agentes](docs/operations/agent-providers.md), o operador pode
+consultar ou restabelecer a sessão de um perfil já vinculado. Requer
+`--enable-native-accounts` além da configuração de agentes e Codex. Não
+importa logins do desktop. A consulta e a abertura do login são decisões
+distintas. Não há autenticação automática nem inferência por essa rota.
+Prova com Edge, HTTP, sessão e pipe de teste; sem conta real. Não promover
+sem o gate desta versão e validação real autorizada por destino.
+
+## Segundo perfil nativo para agentes — piloto isolado — 2026-12-12
+
+O host pode oferecer `codex-agent` junto do diálogo pessoal e dos perfis
+locais. Desligado por padrão. Não importar a sessão da área de trabalho.
+Use o [guia](docs/operations/agent-providers.md) para configuração,
+consentimento e reversão. O chat do grupo não envia contexto automático
+sem histórico habilitado, mesmo quando todos usam um só motor. Revisão
+explícita preservada. Não ativar o remoto apenas porque os testes com pares
+simulados passaram: eles não validam login real, plano nem direito de uso.
+
+## Catálogo após criação — piloto Web — 2026-12-12
+
+Somente para o diálogo privado adaptativo com suporte já negociado,
+uma alteração confirmada pode ser seguida de uma consulta de destinos.
+Não repetir a criação nem substituir a autorização por pergunta.
+Ver [diálogo adaptativo](docs/operations/adaptive-web.md).
+
+## Vencimento durante trabalho em andamento — piloto — 2026-12-12
+
+O pareamento Web vincula os pontos de cancelamento já existentes ao
+vencimento do servidor. Cobre a pausa antes de uma leitura e a troca de
+destinatário em um grupo, mesmo sem consulta do navegador. Não promete
+rollback ou interrupção física de chamadas em andamento. Ver
+[escopo e limitações](docs/operations/web-agent-profiles.md).
+
+## Diálogo privado com fontes por agente — piloto — 2026-12-12
+
+Com os [três opt-ins](docs/operations/adaptive-web.md), uma pergunta no
+chat privado pode exigir todos os relatórios autorizados **daquele destino**.
+Sem exigência explícita o agente pode responder sem consultar relatórios.
+Não há herança do catálogo pessoal por um perfil local separado, repasse ao
+grupo ou nova credencial. Desligar `--enable-adaptive-agents` reverte novos
+pedidos ao fluxo anterior sem apagar o histórico.
+
+## Primeiro vínculo nativo com escopo escolhido — piloto — 2026-12-12
+
+Na criação inicial, histórico e relatórios são opções independentes do
+operador, com confirmações próprias. Sem opções novas, o perfil continua
+de diálogo simples. Nenhuma conversão, troca de conta ou login implícito.
+Consulte [primeiro vínculo](docs/operations/agent-providers.md).
+
+## Antes de encaminhar ao provedor — piloto local — 2026-12-12
+
+Validar a composição do turno de grupo antes de gastar a proposta e na
+releitura. Se o perfil não admitir a revisão, preservar o texto sem tentar
+outro motor. Em caso de dúvida, recuperar a entrega pelo recibo, sem repetir.
+Consulte [motores por agente](docs/operations/agent-providers.md).
+
+## Resposta textual no chat de grupo — piloto local — 2026-12-12
+
+O texto sugerido por **Devolver** antes era recusado como análise. O host
+agora vincula a resposta restrita ao pedido exato. A revisão não seleciona
+relatórios nem possui poderes operacionais. A conversa comum e a delegação
+continuam com o fluxo anterior. [Restrições](docs/operations/agent-providers.md).
+
+## Informação de destino na Web — candidato isolado — 2026-12-12
+
+Em **Meus agentes → Atualizar agentes**, o operador pareado consulta os
+limites locais dos perfis de conversa e vê se o transporte é de teste.
+O cliente não verifica assinaturas, login ou disponibilidade do servidor
+de modelo. [Interpretação e reversão](docs/operations/agent-providers.md).
+
+## Devolução ao autor no grupo — candidato isolado — 2026-12-12
+
+[Operação e reversão](docs/operations/agent-providers.md). Uma revisão nova,
+restrita e concluída de uma resposta inicial pode voltar uma vez ao autor
+com nova aprovação humana. Só a revisão escolhida e a pergunta seguem
+como conteúdo de conversa. A resposta não pode originar outro repasse.
+O recibo continua consultável após reinício; cancelar não abre outra tentativa.
+Clientes sem suporte continuam recebendo a projeção anterior. Não abrir
+um workspace com devoluções no host anterior, que não entende o encerramento.
+
+## Modelo por agente — LM Studio opcional — 2026-12-12
+
+[Como configurar e desligar](docs/operations/agent-providers.md). O host pode
+oferecer um modelo do LM Studio para agentes ao lado de Ollama e/ou Codex.
+O chat pessoal não muda. O modelo declarado faz parte do vínculo persistente
+do agente. Sem fallback ao remover a configuração. O operador precisa confirmar
+o modelo servido e os limites de encaminhamento: loopback não autentica os
+pesos. Testes com pares programados e HTTP local não homologam o servidor real.
+
+## V6.2 — revisão confirmável e primeiro vínculo — 2026-12-12
+
+[Guia de operação](docs/operations/agent-providers.md). Preparar revisão
+passa a pedir uma única resposta sem ferramentas ou histórico extra. Se a
+confirmação se perder, Atualizar grupo consulta o recibo pelo ID esperado;
+não reenvie. Delegação normal permanece separada. A CLI nativa permite
+preparar o primeiro perfil, verificar a conta do cliente oficial e confirmar
+o vínculo para diálogo em ações distintas. Nenhuma conta real validada aqui.
+Não promover como padrão. Provas com pares sintéticos não substituem o gate.
+
+## V6.1 — proteção de retomada e compatibilidade — 2026-12-12
+
+[Limites do piloto](docs/operations/agent-providers.md). Na V6 um destino
+pessoal diferente recebeu o marcador sintético nas duas direções. Não use
+a V6 para dados pessoais. Na V6.1, zero propostas ao outro perfil nos mesmos
+controles. Metadado aditivo apenas em conversas pessoais novas com motor.
+Abra um workspace de laboratório separado. O limite por número de palavras
+não impede sozinho o diálogo curto de grupo vinculado e sem efeitos.
+CLI nativa 0.177.1 conferida offline; não comprova conta nem assinatura.
+O gate standard de outra candidata não homologa esta revisão.
+
+## V6 — motores por agente, candidata isolada — 2026-12-12
+
+[Operação e limites](docs/operations/agent-providers.md). CLI do host opt-in,
+sem credenciais no navegador. Perfil nativo vinculado ou Qwen local; o alias
+fica no agente, não na pergunta. Sala mista não herda histórico automático.
+Somente a resposta escolhida pode ser encaminhada com consentimento.
+Testar com fontes sintéticas. A CLI de conta usa o cliente oficial, não
+provisiona conta nova nem certifica saldo. Sem promoção ou troca de default.
+
+## V5.1 — revisão local em separado — 2026-12-12
+
+[Chat local](docs/operations/adaptive-web.md) com Qwen já instalado. Mesmo
+orçamento finito e consentimento por pergunta; nenhuma descoberta ou troca
+de modelo a partir do navegador. Uma citação inexata com fontes obrigatórias
+verificadas pode conservar apenas trechos do host. Os recibos do lote de
+eventos do SQLite nativo são gravados em uma transação, sem alterar os IDs.
+O teste com cliente real e servidor sintético não prova inferência real. O
+gate iniciado na V5 e a campanha do Core V5 não qualificam este delta.
+
+## V5 — fontes por turno, memória e continuidade — 2026-12-12
+
+Candidata isolada sem promoção. [Harness](docs/operations/adaptive-harness.md):
+as únicas leituras pendentes obrigatórias apresentadas ao modelo estão no
+catálogo autorizado. Sem histórico de usuário, a resposta estruturada local
+não oferece uma lembrança positiva. [Web v2](docs/operations/adaptive-web.md):
+exigir todas as fontes do perfil é opcional e vale para um pedido pessoal.
+[Checagens](docs/operations/receipt-harness.md): um novo job autorizado pode
+comparar com o recibo anterior sem reler o arquivo antigo. Não há scheduler.
+Não ativar por padrão. Distinguir a prova do Core local do teste HTTP com
+provedor injetado. Não confundir reabertura do estado com nova autorização.
+
+## Chat Web adaptativo e recuperação explícita — 2026-12-11
+
+Cópia isolada web-v4, sem promoção. [Web v2](docs/operations/adaptive-web.md):
+o servidor pode optar por diálogo adaptativo para o perfil nativo pessoal
+com ferramentas. As respostas parciais mostram citações verificadas e não
+são narradas. A leitura do histórico confere recibos após reinício. O cliente
+não atribui permissões; o contrato v1 continua padrão. [Recuperação](docs/operations/recovery-v4.md):
+status de tarefa autorizada e reconciliação explícita sem novo despacho.
+O runner sem modelo rejeita também um perfil de diálogo. Testes focados com
+HTTP local, SQLite, subprocessos e projeção Node; sem inferência de produção.
+A comparação do Qwen local usa o Core congelado anterior a estas alterações,
+não testa o perfil nativo Web e não autoriza mudança de default.
+
+## Harness de leitura adaptativa — 2026-12-11
+
+Candidata isolada, sem promoção. O host pode vincular um único turno ao perfil
+de diálogo com relatórios por [with_adaptive_turn](docs/operations/adaptive-harness.md).
+Respostas diretas, chamadas e síntese citada compartilham o mesmo orçamento.
+Cobertura explícita e recibos, revisão delegada por chave, CSV projetado e
+comparador offline são recortes independentes. Não ativar pela Web nem
+substituir os caminhos legados sem validar o tratamento de parciais, a conta,
+o gate integral e a recuperação em condições reais.
+
+## Consentimento de revisão e deduplicação concorrente — 2026-11-22
+
+No painel de grupos, **Preparar revisão** invalida o rascunho e os dois
+consentimentos se a proveniência ou o parentesco da mensagem mudar no refresh,
+mesmo com texto idêntico. Reordenar campos equivalentes não invalida a escolha;
+não há nova rota, proposta de modelo nem despacho automático.
+
+Na checagem de relatório, duas chamadas autorizadas com a mesma versão podem
+disputar o mesmo job. A que perdeu a aquisição válida devolve o estado atualizado
+sem tocar no relatório; uma versão que já chegou obsoleta e uma pausa antes da
+leitura ainda retornam conflito. Sem agendamento, notificação ou alteração do Core.
+Verificação integrada: 74 testes de grupos e 139 de relatório/serviço de jobs.
+
+## Memória com resposta avaliada e checagem local de relatório — 2026-11-22
+
+O [avaliador de respostas](evals/operator_tasks/memory_answer_contract_experiment.py)
+compara o mesmo respondedor determinístico em dez casos sintéticos inéditos.
+Com metadados confiáveis de revisão, três respostas citam a fonte vigente e
+sete abstenções são corretas; o baseline teve três abstenções indevidas e
+uma resposta superada. Não mede LLM, memória persistente nem autoriza promoção.
+
+A [checagem local de relatório](apps/jarvis_console/report_change_job.py)
+reusa o ledger SQLite para uma leitura explícita por ID. Registra estado,
+admite pausa e não relê um ID já usado após reinício. Pausa durante a leitura
+invalida a observação; não significa interrupção instantânea do arquivo.
+Nova checagem exige outra autorização e ID; para comparar, o chamador
+fornece o SHA anterior. Sem scheduler, notificação, persistência de recibo
+ou conteúdo, nem autorização do Core. Cobertura: 30 testes de memória e
+134 testes de relatório/jobs passaram no clone integrado.
+
+## Memórias corrigidas, voz candidata e preflight de VM — 2026-11-22
+
+O [A/B offline de revisões](evals/operator_tasks/memory-retrieval-lifecycle-experiment.md)
+filtra registros superados antes do mesmo FTS5, com metadados sintéticos fora
+do oráculo. A recuperação deixou de trazer a versão antiga nos seis casos de
+correção e manteve todas as fontes nos 18 cenários respondíveis. Não mede
+resposta, abstenção do modelo ou reconciliação de memória persistente; sem
+promoção nem alteração do recuperador em uso.
+
+O [preflight de VM](docs/operations/bot-workspace-isolation.md) ganhou
+`virtualbox_vm` somente para diagnóstico. Instalação padrão não confirmada;
+nenhum hipervisor executado ou autorizado. Próxima prova: dois bots sintéticos
+em convidados separados, no máximo um ativo, com Core canônico intacto.
+
+Voz: um Reel público foi baixado e separado localmente, com dez recortes
+candidatos. Falante, qualidade e semelhança não foram aprovados; o original
+e as amostras ficam fora do Git. R0 e o perfil de voz do Core permanecem iguais.
+
+Verificação focada do diagnóstico e do comparador: 35 testes Python passaram
+no clone integrado. Gate standard e prova física são evidências separadas.
+
+## Absorção em paralelo e isolamento por bot — 2026-11-22
+
+Memória: [experimento offline](evals/operator_tasks/memory-retrieval-experiment.md)
+com 30 casos sintéticos (20 desenvolvimento, 10 reserva pública), mesmos turnos
+para contexto recente, seletor lexical e FTS5/BM25. Nos seis respondíveis da
+reserva: 2/6, 6/6, 6/6 com todas as fontes, respectivamente. Contexto lexical
+379,1 → 153,8 caracteres no FTS5; nenhum vazamento de escopo observado. Ambos
+trouxeram versões superadas nos dois casos reservados de correção. Não promover
+FTS5 nem inferir abstenção/qualidade de resposta a partir da recuperação.
+
+Grupo: **Preparar revisão** no chat, rascunho ligado à final canônica,
+um destinatário e os mesmos dois consentimentos; sem dispatch autônomo.
+Voz: parar uma fala ainda à espera do ticket/final não interrompe o texto;
+emissões atrasadas/duplicadas não rearmam o turno cancelado. Coding: prévia
+e verificação do patch antes do interpretador de fixtures, com evidência de
+revisão separada dos resultados de teste. Navegação: prévia estática de HTML
+admitido no CLI HTTPS, sem browser ativo, comandos ou nova autoridade.
+A [prévia DOCX](docs/operations/local-docx-preview.md) lista metadados e
+devolve somente o parágrafo escolhido com SHA-256 do original; sem importação
+para memória, páginas renderizadas, OCR ou acesso a links. Apenas fixtures.
+
+Trabalho contínuo: `python -m apps.jarvis_console.report_change_check --authorized
+--report PATH_ABSOLUTO` devolve baseline SHA-256 sem conteúdo; invocar novamente
+com `--previous-sha256` distingue mudança e estabilidade. Não existe scheduler,
+persistência adicional ou notificação implícita; usar apenas o relatório
+explicitamente selecionado. Mantidos R0, perfis, memória e histórico.
+O [diagnóstico de VM](docs/operations/bot-workspace-isolation.md) resultou em
+`defer`: Windows Home, Docker local inacessível e margem de RAM/disco baixa.
+Nenhuma VM/contêiner criado, sem downloads, acesso a conta ou publicação.
+Verificação integrada: 582 testes Python aprovados e 2 pulados no Windows
+(`jarvis-parallel-integration-20261122-01.xml`), e 1.736 testes Web aprovados.
+Gate standard completo não executado por margem de disco; a bateria selecionada
+não equivale à liberação. Sem prova física de desktop, microfone ou TTS.
+
+## Dois P2 do PR #3: orçamento e relevância — 2026-11-22
+
+Correções locais, sem publicação. O loop mantém o teto de 30.000 caracteres do
+envelope e reserva espaço para a próxima observação serializada e a final antes
+de oferecer uma leitura. Quando não cabe outra, o host só admite a final, sem
+recortar histórico ou relatórios aceitos. Uma observação acima de 8.192 caracteres
+ou que exceda 16.384 caracteres JSON de conteúdo é recusada. O avaliador canônico
+confere relevância lexical nos valores originais de referência/texto; chaves do
+JSON não habilitam a síntese. O bundle, a governança e a memória seguem intactos.
+As duas regressões foram reproduzidas com fixtures. Bateria integrada Windows:
+736 aprovados, zero falhas (XML privado `jarvis-p2-extended-20261122-02.xml`).
+Sete casos de TLS/CLI falharam na execução restrita e passaram no loopback
+autorizado. Sem inferências reais. O gate standard completo desta revisão
+continua pendente por margem de disco; não tratar esta rodada como liberação.
+[Contrato e limites](docs/operations/tool-loop-continuation-and-memory-2026-10-18.md).
+
+## Chat coletivo real e workspace de conversa — 2026-11-16
+
+Rodada implementada e validada localmente; não reutiliza o aceite simulado anterior como
+prova de modelo real. Operador autorizou campanha NOVA até9 turnos nativos na mesma
+conta ChatGPT/Codex com gpt-6.1-sol, somente dados sintéticos; sem API paga, login
+manual novo ou retry do JARVIS, parada na primeira falha. O Codex gerencia renovação
+e requisições internas desconhecidas. Campanhas antigas continuam encerradas.
+Roteiro ensaiado offline: saudação/preferência1, dois relatórios3, repasse1,
+memória após reinício1 e controle1; previsão7, duas reservas não alocadas. Pergunta
+de memória idêntica no grupo retomado e no controle; fato só no histórico original,
+nunca nas fontes/novo pedido. A prova real foi fechada após o novo gate e navegador.
+
+CLI instalada mudou para0.169.0-alpha.11.1, hash094d4db493de22025712cc5963854e7654b7c97f4cee795e3e986270a0f4f6b4.
+Revisão local explicitamente autorizada:479schemas e initialize/thread efêmera
+read-only passaram em perfil vazio, zero account RPC/login/model turns. Campos
+textuais usados permanecem compatíveis; hash aceito só no transporte nativo,
+sem mudar pins do relay/catálogo. Novos campos attachedToThreadId/moderation
+receberam guardas com RED sintético reproduzido e196 testes ampliados aprovados;
+thread ligada a outra e final moderada/restrita não são aceitas por omissão.
+Recibos privados codex-native-review-20261116-01 e group-native-review-green-01.
+
+Frentes independentes: execução prepara prova/runner privado; pesquisa documenta
+referências pinadas/licenças; Web implementa workspace compacto de grupo com rail,
+autoria/horários legíveis, log/compositor e repasse contextual. Root integra skip,
+revisão nativa, gate e provas. Conceito visual privado
+exec-4a8084ab-d015-4da8-be62-c965072f2e9b.png, não ativo raster de runtime.
+Home/esfera preservadas; controles continuam nativos, consentimentos separados,
+CSRF/fences, memória canônica e ferramentas pelo mesmo Core. Nenhum framework,
+store, credencial ou permissão externa importado. Detalhes/referências no runbook
+docs/operations/web-group-chat.md. UI03 passou quatro viewports: desktop1672x942
+e mobile390x844 mantêm compositor dentro da tela; compact836x471/landscape844x390
+usam rolagem deliberada, com controles alcançáveis. Masthead mobile herdado de131px
+foi corrigido para64px somente no grupo, sem ocultar Configurações/Desconectar.
+Seleção de destinatário preservada antes de limpar options, com mock fiel; SVG
+ganhou fechamento explícito para cumprir contrato sem afrouxar testes. Node completo
+1.725/1.725 passou, painel/estrutura79/79; browserUI oito simuladas/zero reais,
+memória/restart/controle/GET-only passaram. Root comparou conceito e screenshots
+no tamanho nativo e mobile; ledger privado group-chat-ui-fidelity-20261116.json.
+Desvios intencionais: masthead existente, anotação canônica de repasse adjacente,
+estado de transporte verdadeiro e rolagem em telas baixas; não há conteúdo primário
+cortado. Não é paridade de todas as funções das referências.
+
+Mesmo browser do piloto passou no ensaio boundary05: sete simuladas/zero reais,
+dois PIDs distintos, novo pareamento, cinco respostas com recibos de autor/run,
+três registros originais intactos/cinco finais, memória e controle com pergunta
+idêntica. Falhas de preparação preservadas: inventário Git/hash dentro do worker
+de inferência travou antes da primeira reserva; mover a medição para fronteiras
+do coordenador resolveu sem ampliar prazo nem mudar Core. Fonte é conferida antes/
+depois das fases; ledger/query/contexto/limites e fences nativos seguem por chamada.
+Smoke05 proíbe captura de fonte no worker e cobre cleanup/recibos. Gate completo
+group-chat-live-standard-20261116-01 passou14.355 aprovados/124 pulados,14.479
+coletados, zero falhas/erros,2.945,375s;1.105 fontes/33 inputs privados sem drift.
+Retenção removeu somente10.752 arquivos/1.550.840.542 bytes lógicos de fixtures
+próprias recriáveis da raiz90daeee791d24da4bfbd0ff8a6052608; JUnit/recibo retidos,
+hashfe6e90d527a3a0e4131b7ec5860ac9732fe61b3d314c25b873f7ec0a29b5d21b.
+
+Campanha REAL group-chat-real-20261116-native-01 passou com gpt-6.1-sol, mesma
+conta nativa isolada,7 turnos de aplicação/0 simulados. Saudação por @Pesquisador,
+duas leituras governadas e continuação compararam13 itens/170ms; Revisor técnico
+recebeu o repasse e atribuiu os números ao colega sem alegar nova verificação.
+Servidor reiniciado de PID34868 para48040, novo pareamento; os3 registros antigos
+ficaram idênticos e o total final foi5. Após reiniciar, a resposta do modelo lembrou
+chá de hibisco com recall found/quote da declaração original. A MESMA pergunta em
+outro grupo respondeu que não havia registros, recall not_found, sem o fato no
+payload. Grade validou o JSON do modelo, não apenas citação determinística na tela;
+autores, runs, requests e hashes canônicos conferidos nas5 respostas.
+Todos os7 recibos nativos confirmam sessão fechada/cleanup e sem retry observado;
+requisições internas upstream permanecem desconhecidas. Sem API paga/login manual.
+Campanha encerrada,2 turnos não usados fechados e não reutilizáveis; browser e
+ambos servidores encerrados. Esta é prova limitada de uma conta/modelo/cinco
+interações sintéticas, não generalização, paralelismo/autonomia ou superioridade
+geral. Somente HANDOFF/execution-backlog/web-group-chat de resultado atualizados
+após o gate; auditoria de fonte e quick/diff na conclusão. Sem commit/push,
+migração/remoção de histórico ou alteração dos áudios aprovados.
+
+## Chat coletivo, menções e repasses explícitos — 2026-11-16
+
+Implementado no opt-in --agent-profiles/workspace persistente, sobre Core e store
+existentes. Grupo permite @Nome/@"Nome com espaços"/@agent-ID ou seleção explícita,
+até3 destinatários, respostas com autoria e registro canônico recolhido. Delegar
+requer selecionar resposta canônica de outro agente do mesmo grupo e consentir
+um repasse; fonte não vem do corpo e grants globais não são alterados. Até3 níveis,
+sem ciclos/autorrepasse. Não é delegação autônoma por texto/modelo ou paralelismo.
+Memória USER canônica compartilhada no grupo, isolada de chats privados/outros
+grupos; identidade estável e request determinístico por run/agent. Mensagens
+originais incluindo menções preservadas. Metadados aditivos de entrega/parentesco
+no mesmo SQLite; sem novo transcript/runtime/modelo. Alias default do host e escopo
+de ferramentas já existente;12 inferências de aplicação por lote + limite do perfil,
+prazo110s, zero retries/warmup. Internas upstream continuam desconhecidas.
+
+Multifrentes independentes: persistência/recibos, execução/projeção/classificação,
+UI/HTTP; Root compôs serviço single-flight, transporte, navegação e provas.355
+integrados passaram; não somar suites sobrepostas de workers. Saudações com @ eram
+recusadas: teste RED/normalização social mínima resolveu sem alterar risco bruto
+ou consulta canônica. Revisão encontrou revoke de sessão somente de grupo sem
+binding: RED reproduzido, binding antes do worker/fence corrigido. Evitada cópia
+dupla da final no wire (content:null quando projetado), com131.072 Unicode íntegros;
+órfão sem worker aparece incerto, nunca reexecutado. UI esconde conversa/voz privada
+no grupo, usa apenas GET para recuperar confirmação perdida e preserva resultados
+parciais. Host legado continua off, nenhuma conta/campanha real aberta.
+
+Browser group-chat-browser-20261116-06 passou na fonte final: @, ferramentas, autoria, repasse
+consentido, restart/novo pareamento, memória e outro grupo sem memória, reload e
+POST perdido recuperado só por GET. Oito chamadas simuladas/zero reais; três turnos
+originais idênticos/seis finais. Chrome157,1672x942/390x844, sem overflow/pageerror/
+overlay/egress/voz; dois401 esperados e umERR_FAILED injetado. Recursos próprios
+encerrados. Falhas anteriores retidas: overflow por checkbox herdando width100%,
+corrigido; confirmação excedeu prazo durante suíte paralela, admissões isoladas
+medidas abaixo0,5s. Prova usa provider injetado, não obediência/qualidade real.
+
+Web completa 1.705/1.705 Node passou. A primeira rodada do gate parou no contrato
+de acessibilidade: rótulos dos dois checkboxes não tinham associação explícita.
+HTML corrigido sem alterar o teste; contratos Python Web 70/70 e browser06
+repetido na fonte corrigida passaram. Standard02 completo passou: 14.340 aprovados,
+124 pulados, 14.464 coletados, zero falhas/erros, 1.920,625s. Recibo privado
+group-chat-standard-20261116-02; 1.105 fontes e 11 inputs privados congelados,
+sem drift. A raiz própria 5b8de76aef224a739f4a9baa1f50930b removeu 10.694 arquivos
+e 1.550.821.466 bytes lógicos de fixtures recriáveis; JUnit/recibo retidos, hash
+17361cd82150df1080ab9ac588671e5e4d70b05b3a626a97734ae061d00b6cba.
+Somente estes três documentos de resultado podem mudar após a fonte aprovada:
+HANDOFF, execution-backlog e web-group-chat; auditoria pós-gate, quick e diff
+aprovados, sem mudar código/testes. Primeiro recorte controlado verificado localmente, não encerramento
+da frente nem comprovação de obediência/qualidade com modelo real. Runbook:
+docs/operations/web-group-chat.md. Sem novas inferências em conta, API paga,
+downloads, login, commit ou push; históricos antigos e áudios aprovados intactos.
+
+## Criação de agentes e grupos pela Web UI — 2026-11-15
+
+Primeiro recorte opt-in --agent-profiles exige --conversation-workspace. UI cria
+agentes com nome/papel/model alias default do host, pausa/ativa, abre conversa
+individual e configura grupos de2–8 agentes. Não há engine escolhido pelo browser,
+novas contas, grants ou execução automática coletiva. Host legado permanece off.
+Perfil/grupo reusam colaboração e SQLite canônico existentes; workspace guarda
+somente afinidade opcional conversation→agent, sem migrar/backfill de conversas.
+Diálogo/ferramentas recebem contexto tipado sem autoridade; memória USER/lexical
+continua da conversa selecionada. Ticket captura revisão, com fences antes/depois
+do Core; pausado não faz fallback. Mutação durante issued/running recusa.
+Modelo desligado por padrão; perfil/orçamento/consentimento continuam necessários.
+
+Multiagentes com write sets exclusivos em perfis/HTTP, painel e contexto Core;
+integração/workspace/servidor/UI pelo coordenador. Bateria integrada inicial211
+passou; suites dos workers se sobrepõem e não devem ser somadas. Quick e diff check
+passaram com execução revisada: sandbox bloqueou cache Ruff/Git/loopback; SQLite
+usou basetemp explícito sem fragmento # nem caminho extenso do sandbox. Browser02
+passou desktop1672x942/mobile390x844, sem overflow/pageerror/overlay/egress/voz;
+criação2 agentes/1grupo sem inferência, ferramentas, restart de serviço/novo
+pareamento, memória e controle separados, pausa/ativação e reload GET-only.
+Seis chamadas simuladas/zero reais, dois registros antigos intactos/quatro finais.
+Browser03 repetiu na fonte final e injetou recusa da afinidade após a troca:
+apagou só o rascunho/tela anterior, retirou consentimento, bloqueou novo envio,
+não repetiu POST/inferência e recuperou a conversa antiga pelo histórico.
+Web final1.649/1.649 Node passou; seleção final de contexto/Core/workspace28/28
+passou, além da integração211 anterior (execuções sobrepostas, não somar).
+Standard02 detectou regressão de contrato: contexto inválido object() chegava a
+asdict e lançava TypeError, em vez da recusa ValueError prevista. Reproduzido no
+teste antigo sem alterar a expectativa; _context_binding agora valida o contexto
+tipado e normaliza a recusa. Seleção ampliada67/67 passou após a correção. O pytest
+do gate já reprovado e seu único filho foram encerrados, não aplicativos alheios;
+log/recibo da rodada parcial retidos, sem alegar gate aprovado. Standard01 parou
+antes dos testes porque a heurística de codificação marcou duas palavras em caixa
+alta no runbook; texto ajustado, detector intacto. Nova rodada completa necessária.
+Primeiro browser expôs corrida agentes/hidratação; correção e evidência preservadas.
+Recursos próprios fechados, nenhuma conta ou campanha anterior aberta. Validação
+final concluída: standard03 passou14.132 aprovados/124 pulados,14.256 coletados,
+zero falhas/erros,2.295,797s.1.087 fontes/7 inputs privados congelados sem drift;
+recibo agent-profiles-standard-20261115-03. Browser04 repetiu a prova na fonte
+com guard corrigido: seis chamadas simuladas/zero reais, perfis/grupo, memória,
+ferramentas, controle, pausa/ativação e recusa de afinidade passaram novamente.
+Retenção da raiz própria cf44c0f819d54d0bade5e3bed6f85f4e removeu10.436 arquivos/
+1.510.611.189 bytes lógicos de fixtures recriáveis; JUnit/recibo retidos e hash
+verificado. Nenhum histórico, áudio aprovado, projeto ou aplicativo do operador
+foi removido. Só três documentos de resultado atualizados após a fonte aprovada,
+sem mudar código/testes; checagem quick/diff e auditoria pós-gate na conclusão.
+Primeiro recorte fechado localmente, não promoção de qualidade com modelo real,
+uso irrestrito, multiusuário ou colaboração autônoma. Sem commit ou push.
+Runbook: docs/operations/web-agent-profiles.md. Grupos são configuração persistente,
+não chat coletivo, menções, scheduler ou execução paralela/autônoma. Alias default
+não é catálogo multi-provider, e transporte de papel não comprova qualidade real.
+
+## Histórico navegável e retomada durável — 2026-11-15
+
+Opt-in --conversation-workspace adiciona registry só de metadados, seleção e
+vínculos canônicos estáveis. Um Core/store existente por workspace; sem segundo
+transcript, migração/backfill, reenvio ou nova autoridade de memória. Após restart
+há novo pareamento local, cookies/CSRF/tickets antigos não são restaurados. Essa
+posse concede acesso ao workspace escolhido, não autentica pessoa nem ferramentas.
+Operador escolheu workspace NOVO fora do OneDrive, em
+C:\Users\vtham\AppData\Local\JarvisPrivate\conversations; manter antigos intactos.
+Preparado vazio, sem bancos canônicos ainda, zero modelos/credenciais/runtimes
+antigos abertos; lock fechado. Recibo privado durable-history-workspace-provision.
+
+UI oferece lista/nova conversa/troca/paginação; páginas não consomem modelo,
+reproduzem voz ou usam browser storage. Requests de arquivo não viram tickets
+ativos. Projeções são reconstruídas dos mesmos eventos e renderers; nove campos
+canônicos e texto integral preservados, schema visual pode normalizar a união
+antiga em filho diálogo/relatórios. Troca é bloqueada durante issued/running/Core
+ativo; ticket captura separadamente identidade de transporte e identidade canônica.
+Memória da conversa selecionada e ferramentas atuais seguem pelo Core normal.
+
+Workspace tem lock OS, recusa diretórios/links desconhecidos e bancos canônicos
+ausentes/substituídos. Device/inode persistidos não são prova criptográfica; cópias
+e restaurações precisam revisão explícita. Hard crash não reexecuta trabalho nem
+faz reparo oculto. Leitura exige hashes/vínculos/quatro eventos, sem reescrever fontes.
+Limites de64 do ledger efêmero não truncam histórico; teste com69 turnos sem modelo
+e restart passou. Páginas até4 turnos completos/limite de bytes escapados, lista20,
+janela visual12; Atualizar volta aos recentes. Nenhuma rota de remoção adicionada.
+
+Multiagentes com superfícies exclusivas: workspace/negativos, HTTP/startup/restart,
+painel/DOM; integração de Core/reader/controller/app coordenada. Web completa1.610
+Node pass, incluindo ticket parado recuperável após GET de histórico recusado.
+Prova browser07 encerrou/recriou processos reais, novo pareamento,
+mensagens anteriores sem POST/inferência, continuação com memória, nova conversa
+como controle, volta à original e reload. Nove turnos simulados, zero reais;
+cinco registros originais idênticos/sete finais; browse não inicializou Core.
+Chrome157 desktop1672x942/mobile390x844, sem overflow/pageerror/overlay/voz;
+dois401 esperados. Recursos próprios fechados. Browser plugin ausente; Playwright
+instalado isolado sem tocar perfis alheios. Não reabrir campanhas reais anteriores.
+Prova pública HTTP adicional pós-gate (script privado, sem mudar fontes aprovadas)
+passou1/1: após novo serviço/auth no MESMO workspace, executou novamente duas
+leituras de relatórios, retomou declaração USER original no turno seguinte e
+absteve-se no controle em conversa separada. Canonical turns/events anteriores
+ficaram idênticos; nove chamadas simuladas nessa prova, zero reais. Recibo/JUnit
+durable-history-tools-postgate-20261115-01. Bateria separada, não somar cotas/casos.
+
+Integração Python encontrou corrida de sidecar SQLite durante polling: Windows
+retorna journal regular com nlink0 durante unlink, antes do FileNotFound. Correção
+restrita a sidecars SQLite conhecidos permite esse estado, preservando recusas de
+hardlink/reparse/diretórios/arquivos permanentes. Diagnóstico02 reproduziu a falha;
+diagnóstico03 concluiu10/10 primeiros turnos, observando dois casos reais de nlink0
+sem falha. Workspace58 casos e HTTP/startup256 passaram; seleção integrada163
+casos passou após a correção (sem somar execuções sobrepostas).
+Standard fresco passou14.027 aprovados/124 pulados,14.151 coletados, zero falhas/
+erros,2.284,093s.1.076 fontes e13 inputs privados congelados sem drift durante a
+execução; recibo durable-history-standard-20261115-01. Raiz própria de gate
+eb0280adda324fc1aa10ac64418089d9: retenção removeu10.307 arquivos/1.488.753.864 bytes
+lógicos de fixtures recriáveis; JUnit e recibos retidos, SHA-256 conferido. Somente
+quatro documentos de resultado atualizados após fechar, sem alteração de código
+ou testes aprovados. Verificação quick/diff e auditoria pós-gate na conclusão.
+Último fence: quatro emissões de ticket em modo persistente exigem a conversa
+confirmada no header X-Jarvis-Conversation. Compare-and-issue sob o mesmo lock
+evita redirecionamento por seleção com confirmação perdida. GET reconcilia;
+nenhum POST de navegação ou pergunta é repetido. Hosts efêmeros continuam compatíveis.
+HTTP/startup306 e Core/controller focados passaram; seleção final ampliada214
+passou junto, seguida de Ruff e diff check aprovados. Execuções sobrepostas não somar.
+Primeira prova browser teve
+auditor aguardando EOF do stdin após sucesso; auditor corrigido, recibo mantido,
+execuções posteriores em raízes novas. Runbook: docs/operations/durable-local-conversations.md.
+Sem modelo real/conta/API paga, voz ou promoção de readiness geral nesta rodada.
+
+## Retomada automática do último ticket na Web UI — 2026-11-15
+
+Boot e retorno BFCache usam restoreSession: GET /api/session e, somente quando
+last_ticket existe, GET do mesmo /api/results/ticket. Reutiliza validação, poll,
+cancelamento e fences existentes em uma operação, sem estado ready intermediário.
+Sem POST, reenvio, novo consentimento, inferência, replay TTS ou browser storage.
+initialize e recovery manual preservados; Core/API/protocolos/perfis intactos.
+Espera automática mantém30s; ticket120s e sessão900s não são renovados. Job issued,
+falho, expirado ou de outra sessão não é reexecutado. Conteúdo atrasado é descartado.
+
+Web completa:1.548 testes Node passaram, zero falhas/skips (concurrency1).
+Novos casos cobrem restore GET-only, job running/issued/failed, schema pinning,
+autenticação/expiração/prazo e resposta atrasada após stop/pagehide/disconnect;
+DOM real do app cobre diálogo/relatórios, BFCache/projeção tardia/consentimento.
+Voz armada não sintetiza ao restaurar. Atualizados testes antigos que exigiam
+clique manual no reload; initialize continua com esse contrato legado explícito.
+
+Browser fixture02 passou: Chrome157/Playwright instalado isolado, desktop1672x942
+e mobile390x844, sem overflow/pageerror/overlay/egress/IO de voz. Browser plugin
+ausente; nenhum perfil/processo alheio fechado. HTTP/Core/SQLite reais, provider
+injetado, cinco turnos simulados: saudação, duas leituras, lembrança após ferramentas.
+Reload recuperou somente a última pergunta/resposta, sem POST ou duplicação.
+Expiração por relógio sintético: ticket some sem reenvio; sessão termina sem
+renovação; três registros canônicos idênticos antes/depois. Dois401 esperados
+(antes do pareamento/após expiração), demais console limpo. Servidor/browser/
+worker próprios fechados. Primeira rodada teve erro no auditor ao consultar sessão
+já expirada; corrigido só o auditor e repetido em raiz nova, sem ocultar o recibo.
+Evidência privada: web-restore-fixture-20261115-02; zero modelos reais/contas,
+API paga, nova síntese ou campanhas antigas reabertas. Regressão HTTP/Core/SQLite
+21pass, gate quick e diff check do recorte aprovados. Standard fresco passou:
+13.813 aprovados/124 pulados,13.937 coletados, zero falhas/erros,2.329,531s.
+1.063 fontes/9 inputs privados congelados, sem drift durante a execução.
+Recibo web-restore-standard-20261115-01; raiz de gate própria ed20f6ce9898404781e2069457e59649.
+Retenção removeu9.991 arquivos/1.473.348.847 bytes lógicos de fixtures recriáveis;
+JUnit e recibos retidos, SHA-256 conferido. Somente documentação de resultados
+atualizada após o fechamento, sem mudar código de produção ou testes aprovados.
+
+Limite: retoma um ticket ainda válido no mesmo servidor/sessão, não carrega todo
+o histórico nem sobrevive a restart do servidor. Próximo recorte: navegação de
+conversas persistidas com autorização explícita/escopo canônico, sem estender TTLs
+para simular durabilidade. Voz segue adiada pelo limite de RAM, R0/L02 intactos.
+Revisão read-only identificou conversation_export como base de validações a
+reaproveitar; exige stores quiescentes e vínculos de eventos, não autentica uma
+pessoa. Não expor diretamente como rota para stores ativos ou chats antigos.
+
+## Busca lexical ativada e validada na Web UI — 2026-11-15
+
+Criados perfis privados NOVOS v3: web-lexical-profile-20261115-01.json ativa
+include_canonical_history/include_lexical_history com escopo dialogue_tools e
+cinco turnos; controle separado sem histórico tem um turno. Orçamento conjunto
+máximo seis, autorizado nesta rodada; campanhas anteriores continuam encerradas.
+Sem reescrever perfis antigos, migrar/apagar bancos ou mudar Core/protocolo/JS
+de produção. O carregador existente já propaga a opção para diálogo e relatórios.
+Os perfis são vinculados à campanha, não uma autorização reutilizável após fechá-la.
+
+Novo teste JSON->HTTP/Core/SQLite passou nos modos recente e lexical (2/2).
+Regressão de configuração/startup/HTTP e fences do runner:125 aprovados, sem skips;
+seleções sobrepostas não somar. Ensaio browser fixture01 passou seis chamadas
+simuladas/quatro interações: formulário/consentimento, duas leituras, declaração
+distante após ferramentas, GET do mesmo ticket sem reinferência, controle vazio.
+Mesmo banco/13 originais preservados/16 registros ao final; limpeza confirmada.
+Desktop1672x942/mobile390x844 sem overflow horizontal/pageerror, detalhes fechados.
+Provider simulado não prova inteligência/abstenção semântica de modelo real.
+
+Browser plugin ausente. Playwright MCP recusou startup por perfil ocupado; nenhum
+processo/perfil alheio foi fechado. Usado Playwright/Chrome instalado, headless,
+perfil temporário próprio, sem download e sem reuso do browser pessoal.
+Fluxo alvo: / -> pareamento -> saudação consentida -> dois relatórios -> memória
+distante -> recuperação GET -> controle sem histórico, com resposta renderizada
+igual à final do Core. Screenshots/recibos privados na raiz web-lexical-fixture.
+Standard fresco passou13.813 aprovados/124 pulados, zero falhas/erros,13.937
+coletados,2.082,219s;1.063 fontes/15 inputs privados congelados sem drift. Raiz
+d2233bd472974569ba5ec9b409def35b: retenção removeu9.991 arquivos/1.473.349.079 bytes
+de payload próprio; JUnit/recibo preservados e SHA-256 conferido.
+
+Prova REAL web-lexical-native-live-20261115-01 passou6/6turnos/4interações pelo
+formulário renderizado, mesma conta/gpt-6.1-sol: saudação, duas leituras/comparação
+correta, declaração USER distante recuperada após ferramentas, controle sem
+histórico respondeu não saber. Resposta visível igual à final Core em cada fase;
+fontes técnicas recolhidas e consentimento desmarcado após cada envio. Histórico
+do request de memória contém a declaração original e omite respostas anteriores
+do assistente. Controle sem history e com conversation_recall.records vazio.
+Consultar resultado usou apenas GET (/api/session e mesmo /api/results/ticket),
+sem POST/reinferência/novo turno ou duplicação das mensagens no chat.
+
+SQLite read-only confirmou16registros,13originais preservados, um sujeito/sessão.
+Seis snapshots:1turno iniciado/completado cada,closed/cleanup confirmado, sem
+retry ou itens nativos não permitidos observados. Budget6/6 encerrado, zero sobras
+reutilizáveis; perfis/workers/servidor/browser próprios encerrados, slots e runtimes
+nativos vazios. Dados retidos, sem apagar/migrar bancos preexistentes. Perfis
+arquivados não podem reabrir a campanha. Nenhum browser pessoal/MCP ocupado foi fechado.
+QA real Chrome157:1672x942/390x844 sem overflow horizontal/pageerror; somente401
+pré-pareamento esperado no console. Screenshots e browser-qa.json privados.
+Sem API paga/login manual novo/retry do JARVIS/cotas antigas; requisições internas
+Codex desconhecidas. Aceite finito com dados sintéticos, não valida voz/ASR,
+microfone/full-duplex, memória semântica geral ou conversa irrestrita com dados reais.
+Sem commit/push, ativação global de perfis antigos ou promoção de readiness geral.
+
+## Histórico lexical canônico ampliado — 2026-11-15
+
+Opt-in do host include_lexical_history (default false), dependente de
+include_canonical_history, liga o seletor existente memory_service.recall ao
+diálogo e ao loop de relatórios. Até100 turnos da mesma sessão/sujeito; só palavras
+USER ranqueiam cópias efêmeras, sem respostas/planos. Saída continua três pares/
+4.000 caracteres, sem recortar frases. Combina melhor candidato lexical com
+contexto recente; repetições exatas não ocupam várias vagas. Fontes USER e store
+originais ficam intactos. Hashes das projeções são internos, não refs canônicas.
+Ranking lexical usa frescor30dias; fallback recente mantém a política legada.
+Não é memória semântica, resolução de correções nem prova de ausência de fatos.
+
+Flag exige booleano literal e vínculo pai/filho coerente; novos perfis v1/v2/v3
+podem escolhê-la, sem ativação em perfis antigos/encerrados. Browser não escolhe
+o modo. Escopo/segredos/cancelamento/prazo/100candidatos falham sem saída parcial;
+ferramentas, síntese, consentimento e orçamento de chamadas continuam do Core.
+Sem schema/migração/dependência central nova ou segundo banco de memória.
+
+Regressão ampla380pass; foco final47pass e Ruff. HTTP real com provider simulado
+comprovou fontes distantes, duas leituras, lembrança posterior, recuperação de
+ticket sem reinferência, controle vazio no mesmo Core e16turnos após restart.
+Oito checks privados do runner e ensaio offline de seis chamadas/4interações
+passaram; seleções sobrepostas não somar. Standard01, anterior à revisão nativa
+abaixo, passou: 13.810 testes
+aprovados, 124 pulados, zero falhas/erros; 13.934 coletados, 2.729,25 segundos.
+Sem drift nas 1.062 fontes e nove inputs privados congelados. Evidência privada:
+lexical-standard-20261115-01.result.json; raiz do gate b8614767d8f84e21aec969d3cedd870e.
+Retenção pruned removeu 9.976 arquivos/1.471.608.954 bytes de payload próprio;
+restaram somente JUnit e recibo, 2.641.385 bytes (2,52 MiB). SHA-256 do JUnit
+conferido contra o recibo; nenhum link retido. Não limpou dados de outras raízes.
+
+Operador autorizou NOVA prova até6turnos nativos, mesma conta/gpt-6.1-sol, dados
+sintéticos, sem login manual/API paga/retry, parada na primeira falha. Campanha
+concluída e encerrada em seis de seis turnos, sem reservas reutilizáveis.
+Executáveis revisados antigos foram removidos; presente f71a721e0e6193a9 tem SHA
+4b3286e35d7fe866c6b0eb3f07d7a4cdb5e96489576170dfd6b3a15aa1c67382, admitido após
+a revisão abaixo.
+Revisão/adaptação autorizada em 2026-11-15 e concluída: CLI 0.167.0-alpha.3.2,
+470 schemas; diferenças de áudio, aprovações e RPCs opcionais não alteram o fluxo
+de texto usado. Initialize/thread efêmera somente leitura passaram em perfil vazio,
+sem conta/login/turno; filho encerrado e leitores unidos. Somente o hash nativo
+4b3286e3 foi acrescentado; relay, catálogo e guardas do Core permanecem intactos.
+RED específico: duas falhas esperadas; GREEN nativo/Core/memória: 156 aprovados.
+Oito checks dos helpers02 e ensaio fixture03 passaram: seis chamadas simuladas,
+quatro interações, budget fechado e recursos quiescentes; não é prova de modelo.
+Standard02 passou após a admissão: 13.811 aprovados/124 pulados, zero falhas/erros,
+13.935 coletados, 1.878,922 segundos; 1.062 fontes/12 inputs privados sem drift.
+Helpers02 preservam os originais e congelam também os recibos da revisão.
+Retenção da raiz 5cf14a3e691c4f9b9233c1d76646d703 removeu 9.979 arquivos/
+1.471.608.885 bytes de payload próprio; JUnit/recibo preservados e hash conferido.
+
+Prova REAL lexical-native-live-20261115-01 passou: seis turnos nativos, quatro
+interações no mesmo Core/store/sujeito/sessão. Baseline recente absteve-se; Core
+leu os dois relatórios sintéticos e o modelo comparou corretamente 13 itens/p95
+de 170ms; nova pergunta recuperou a declaração USER antiga fora da janela recente;
+controle sem histórico voltou a abster-se. Request do controle não tem history
+e tem conversation_recall.records vazio. Request de memória contém a declaração
+original, com respostas anteriores omitidas, não uma atribuição a texto do assistente.
+Auditoria SQLite read-only: 16 registros, 12 originais preservados, um sujeito/sessão.
+Seis snapshots: um turno iniciado/completado cada, closed/cleanup confirmado,
+sem retry nem itens nativos não permitidos observados; revisão semântica de cada
+fase pelo executor. Perfis parados, runtimes próprios e slots do Core vazios.
+Budget encerrado 6/6, sem reabrir campanhas antigas. Requisições internas do Codex
+continuam desconhecidas; sem API paga/login manual novo. O CLI gerencia a
+autenticação; o integrador JARVIS não lê nem extrai auth.json.
+Aceite é texto pelo Core, não browser real nesta rodada, voz, full-duplex ou memória
+semântica geral. Opção permanece desligada por padrão e em perfis preexistentes.
+Sem commit/push, voz sintetizada, troca da R0 ou promoção global de readiness.
+
+## Retenção automática do gate implementada — 2026-11-14
+
+Gate standard/release agora remove o payload de diretórios somente da raiz UUID
+criada pela própria invocação, após todos os checks passarem. Mantém os arquivos
+de evidência da raiz e temp-retention.json com contagem/bytes/hash do JUnit.
+Falha ou interrupção não executa limpeza; --keep-temp preserva também o sucesso.
+Não descobre nem remove raízes antigas. Identidades de raiz/pai/arquivos conferidas;
+links/junctions e seus destinos não são percorridos nem apagados. Pais de links
+permanecem. Recibo existente não é sobrescrito/reaberto. Workspace alterado ou
+relatório inválido retém dados, com estado explícito; não é sandbox contra escritor
+hostil concorrente. Dois benchmarks migrados para tmp_path gerenciado pelo pytest.
+
+RED: quatro falhas específicas; GREEN final:90 testes/zero skips, incluindo
+junction Windows real, substituição por junction após scan e subprocesso pytest.
+Regressões simuladas Web/Core/memória/ferramentas passaram; Ruff passou. Standard
+integral passou13.763pass/124skip, zero falhas/erros,13.887 coletados,1.971,952s.
+Na execução18f4b9908ed54c3eae41ff9167fd3bc3, retenção pruned removeu9.931arquivos/
+1.465.323.854bytes; sobraram somente JUnit e recibo,2.630.259bytes (2,51MiB).
+Hash do JUnit conferido contra o recibo; nenhum link nesta raiz. Ganho medido
+desta execução, não garantia de limpeza completa em falhas/links/--keep-temp.
+R0, preview e L02 com SHA-256 inalterados; espaço livre final49,64GiB.
+
+Sem nova inferência ou síntese, troca de voz, commit/push ou promoção de readiness.
+RAM inicial2,07GiB/final4,00GiB<guarda5GiB: voz real continua adiada. Perfil legado
+web-voice-profile.json ainda tem quatro caminhos antigos inexistentes; candidato
+R0 já preparado tem os três caminhos TTS presentes. Nenhum perfil foi regravado
+ou ativado. Próximo recorte de produto: ligar o seletor lexical canônico existente
+à conversa além das últimas três interações, mantendo fontes, escopo e controle
+sem histórico; ainda não implementado. Ver runbook de confiabilidade.
+
+## Limpeza emergencial de disco — 2026-11-11
+
+Removidos 34.352.841.144 bytes lógicos (31,99 GiB), em 262.868 arquivos:
+fixtures sintéticas antigas de gates/benchmarks e o ambiente alternativo do
+Chatterbox, cuja remoção foi autorizada explicitamente (5,09 GiB). Dependências
+salvas para reinstalação; sem apagar modelos. Espaço livre medido: 1,79 → 33,27 GiB;
+a diferença não coincide exatamente com bytes lógicos por alocação e outras escritas.
+Cinco recibos storage-*-20261111-01.json no diretório privado de artefatos;
+24 JUnits preservados e revalidados por SHA-256, zero erros de exclusão registrados.
+R0, preview e L02 com hashes inalterados. Qwen, pesos, fontes originais, código/WIP,
+histórico dos chats, contas e campanhas reais de conversa/memória preservados.
+Falhas sem mapeamento confiável e dados não classificados ficaram fora da limpeza.
+Exclusão permanente de resíduos regeneráveis; Chatterbox exige reinstalação do
+ambiente para executar novamente. Nenhuma mudança de runtime, inferência ou síntese.
+
+Causa confirmada no código: o gate cria uma raiz UUID por execução e não a limpa
+após sucesso; helpers de benchmark também deixam diretórios em jarvis-tests.
+Retenção automática ainda não corrigida. Priorizar limpeza somente da raiz própria
+após sucesso, preservando JUnit/logs e falhas; testar contenção/links/opt-out antes
+de ativar. Não iniciar outro gate pesado apenas para validar esta limpeza operacional.
+
+## Conversa real validada na Web UI; voz adiada por RAM — 2026-11-06
+
+Web-natural-tools-live-20261106-01 passou e encerrou6/6turnos nativos/4interações
+pelo formulário real com mesma conta/gpt-6.1-sol. Saudação; duas leituras reais e
+comparação correta (13itens/p95 de170ms) exibida automaticamente; lembrança USER
+“Olá, JARVIS!” após ferramentas; mesma pergunta sem histórico respondeu “não sei”.
+Mesmo Core/store/sujeito/sessão, quatro finais canônicos, seis snapshots nativos
+completed/closed. Controle não apagou/clonou memória. Recuperação do mesmo ticket
+não criou POST/turno. Consentimento por pergunta, detalhes recolhidos, desktop
+1672x942/mobile390x844 sem overflow horizontal/erro JS;401 inicial esperado.
+
+Correção restrita à espera do diálogo110s; legado/pair/reload sem schema continuam
+30s, sem mudar Core/perfil/timeout nativo100s nem criar retry. Gate completo02
+passou13.735pass/124skip, zero falhas/erros,1.055fontes/22inputs sem drift,1.795,09s.
+Ensaio browser novo6/4simulado, quick/preflight e auditorias before-live/before-docs
+passaram. Chamadas internas Codex desconhecidas; sem API paga, login manual novo,
+aquecimento ou cotas antigas. Budget fechado/zero sobras; HTTP/workers/slots/perfis/
+runtime e navegador próprios encerrados. Não autoriza servidor/modelo ilimitado.
+
+O primeiro gate falhou antes do handshake do worker sintético Windows; a causa
+permanece indeterminada. Fixture ganhou diagnóstico limitado, sem mudar produção,
+7s/8s, atestação/asserções/cleanup; novo gate passou. Recibos falhos e campanha
+browser anterior4/6 permanecem intactos, não relabelados como sucesso.
+
+Operador informou que não haverá5GiB de RAM agora: voz real explicitamente adiada.
+R0/L02/perfil preservados; candidato/cinco checks prontos, zero SDK/pesos/TTS/ASR,
+upload/download, troca de voz ou apps pessoais fechados. Aceite aqui é texto no
+browser com modelo/ferramentas e recordação literal, não voz, full-duplex, memória
+semântica geral ou diálogo irrestrito. Sem commit/push/readiness promovida.
+
+## Histórico da validação e correção da Web UI — 2026-11-06
+
+Web-natural-tools-20261105-01 encerrou parcial em 4/6 turnos nativos, com duas
+interações pelo formulário real. Saudação e comparação útil de dois relatórios
+passaram no Core; a UI parou de aguardar em 30s antes de receber a comparação.
+Consultar o mesmo resultado exibiu a final exata, sem outro POST ou inferência.
+Não é falha de autenticação nem perda da final/memória: o cliente limita a espera
+a 30s, enquanto o perfil nativo admite 100s. Memória posterior e controle não
+executaram nesta campanha; duas reservas encerradas, sem reutilização.
+
+Desktop 1672x942 e mobile 390x844 sem overflow horizontal ou erro JavaScript;
+detalhes recolhidos, consentimento por pergunta e Shift+Enter sem envio conferidos.
+401 inicial esperado antes do pareamento. Quatro snapshots nativos encerrados;
+HTTP/workers/slots/perfis/runtime encerrados e navegador de teste fechado. Ensaio
+browser offline02 passou nas quatro fases (6 chamadas simuladas), não modelo real.
+Doze checks privados passaram para as cercas do harness, sem alterar o Core.
+
+O operador autorizou corrigir a espera e uma NOVA campanha de até seis turnos,
+mesma conta/gpt-6.1-sol e dados sintéticos, somente após testes/gate. Sem API paga,
+login manual novo ou retry; parar na primeira falha. Campanhas anteriores intactas.
+Controller agora separa dialogueWaitTimeoutMs (default/teto110s) do legado30s.
+submitDialogue v1/v3 e recuperação do ticket com schema conhecido usam110s;
+pareamento, outros modos e recovery após reload sem schema mantêm30s. Um timer
+por operação; sem retry/repost nem mudança no Core/perfil. RED23falhas/6pass e
+GREEN29/29 com relógio virtual; regressão330/330 pelo implementador. Novo standard
+integral ainda obrigatório antes da nova prova real; não herdar standard03.
+
+Standard web-native-20261106-01 falhou em 2.029 casos:1.986pass/42skip/1fail,
+1.606s, sem drift nas1.055fontes/21entradas privadas. Falha normal-base em
+test_voice_worker_lifecycle_windows: nenhum READY/ACK/capture-ready em7,276s.
+O stderr original foi descartado; a causa pré-handshake permanece indeterminada.
+Uma reprodução única com stderr preservado passou em0,702s, saída0/sem stderr,
+sem modificar fonte/prazo/ambiente. Não é correção nem aprovação do gate.
+Diagnósticos acrescentados somente à fixture: stderr até4.096bytes, estágio
+allowlisted até64bytes, returncode/elapsed e existência de READY/ACK/capture-ready,
+sem ler payloads e com IDs redigidos. Mesmo7s/8s, atestação, assertivas e cleanup;
+produção de voz intacta. RED3falhas do helper ausente; GREEN7/7 (quatro processos
+sintéticos e três checks de diagnóstico), Ruff passou. A mudança dá observabilidade,
+não explica/corrige o evento original. Uma nova execução diagnóstica completa
+é necessária, com recibo02 separado e22entradas privadas, sem reabrir o gate01.
+Nova campanha de seis turnos ainda não iniciou:zero chamadas;
+não reutilizar as duas reservas encerradas da campanha browser anterior.
+
+Voz: preparação read-only validou a resposta real de memória (51 caracteres),
+L02/ICL/seed42 e hashes R0/perfil/DBs; cinco checks passaram. RAM oscilante, com
+rechecagem2,72GiB abaixo da guarda5GiB; nenhuma síntese/SDK/pesos/ASR ou troca de voz.
+Sem aplicativos pessoais fechados, commit/push ou promoção de readiness.
+
+## Prova HTTP nativa com ferramentas e memória concluída — 2026-11-05
+
+Nova autorização explícita após o login:até6turnos com mesma conta/gpt-6.1-sol,
+só sintéticos. Campanha natural-tools-live-20261105-01 passou e encerrou6/6turnos
+de aplicação/4interações HTTP. Saudação natural; dois read_local_report reais e
+comparação13itens/p95 de170ms; depois lembrou exatamente a fonte USER “Olá, JARVIS!”;
+mesma pergunta com history/records vazios respondeu que não sabe. Mesmo objeto
+Core/store/sujeito/sessão e quatro finais persistidos; controle não apagou memória.
+Citações exatas e observações conferidas; prosa distinguiu indicadores complementares
+e não inferiu suficiência sem metas. Quatro fases tiveram revisão semântica explícita.
+
+Seis snapshots nativos completed/closed, mesma conta vinculada ao perfil novo,
+sem itens de ferramenta ou retry nativo observado. Sem retry do JARVIS, login manual
+novo, aquecimento, API paga ou cotas antigas. Requisições internas/renovação Codex
+continuam desconhecidas:6turnos não significam exatamente6requisições upstream.
+HTTP/workers/slots/perfis/runtime encerrados; auditoria before-docs passou.
+Orçamento fechado/zero sobras; não reutilizar perfis/recibos para servidor ilimitado.
+
+Runtime/testes idênticos ao standard03 aprovado (13.732pass/124skip); só quatro docs
+mudaram desde aquele gate. Preflight novo aprovou metadados locais antes da reserva,
+quick fresco e freeze novo de fonte/15entradas privadas, incluindo novo admit e
+confirmação. Main preservado por reversão exata das mudanças de dados:diretórios,
+autorização/recibo do perfil; sem mudar protocolo/prazos/guardas. Ensaio HTTP simulado
+novo passou6/4antes do live; campanhas anteriores permanecem fechadas e intactas.
+
+Aceite local comprovado:diálogo→duas leituras→recordação literal USER→controle vazio
+pelo HTTP real. Não comprova browser com modelo real, voz real, assistente contínuo
+irrestrito, memória semântica geral ou prosa gerada anterior como memória. Voz/R0
+não alteradas; última RAM4,04GiB<guarda5GiB. Sem commit/push/readiness. Recibos
+natural-tools-v4-* e live-20261105-01 privados; próximos aceites continuam separados.
+
+## Gate aprovado; perfil recriado e autenticado sem inferência — 2026-11-05
+
+Standard03 integral passou:13.732pass/124skip, zero falhas/erros,1.054fontes e
+dez helpers privados sem drift,1.374,75s. Mesmo timeout30s, sem retry ou inventário
+pesado paralelo. Recibo natural-tools-standard-20261104-03, executado nesta data.
+Auditoria before-live passou com executável revisado e orçamento ainda não usado.
+
+Live02 encerrou na primeira tentativa de aplicação (1/6 reservado;5fechados,
+não reutilizáveis), antes de iniciar Codex/modelo. Inferência retornou failed,
+snapshot nativo=null. Diagnóstico local read-only comprovou FileNotFoundError:
+AppData/Local/JarvisPrivate inteira, incluindo codex-native/siwc, ausente no
+ambiente atual. Não atribuir autoria/motivo da ausência. Sem login, leitura de
+auth.json, inferência upstream ou uso de credenciais do aplicativo Codex. Não
+reabrir live02 nem criar perfil por suposição. Usuário foi consultado sobre local/
+backup ou novo perfil/login; depois autorizou explicitamente a recriação e login,
+sem inferência. Isso não reabriu nem renovou o orçamento da campanha encerrada.
+Before-docs audit passou:HTTP/thread/workers/slots/perfis/runtime encerrados,
+mesmo Core/store e final não generativa persistida, fontes/helpers intactos.
+Perfil novo em codex-native foi criado sem sobrescrever arquivos/importar tokens;
+login oficial concluiu, account/read confirmou chatgpt_native e usuário confirmou
+a mesma conta humana. Identidade de perfil é nova:hash de binding rotacionou, não
+é comparável ao antigo. Guardas login-only8pass;0turns; processo/runtime encerrados.
+Novos admit.json/operator-confirmation.json em codex-native-recreate-20261105-01;
+não substituir recibo antigo. Futuras provas devem usar esse recibo novo, não o
+helpers.ADMITTED antigo. Novo aceite pendente:preflight local antes de reservar e
+outra campanha só com orçamento novo explícito. Autorização vigente foi só login.
+
+Timeout anterior não reproduzido: caso original1pass/3,49s e bateria de retomada
+29pass/32,1s, mesmo prazo30s. Cópia isolada de jobs.db+journal/memory/events,
+originais preservados por hash, recuperou job registered/0attempts, checkpoint
+prepared e0turns/claims: não chegou ao Core. Causa da lentidão segue não comprovada;
+não atribuir à limpeza/RAM nem chamar rerun de correção. Sem patch/prazo maior.
+
+Usuário autorizou revisar/adaptar novo binário instalado. Build cf48bb65779b3399,
+SHA4c771af345a7f0c02aca6294008ee0f74078481020f6113641833005b5049305,
+também0.166.0-alpha.6:467schemas idênticos e handshake/admissão read-only efêmera
+passaram em home vazio. Zero account RPC/model-list/turn/login/chaves. Só esse
+digest adicional entrou na allowlist nativa; legacy/relay/catálogo/conta/políticas
+intactos. RED2fail/4pass; regressão105pass/Ruff; root integrado20pass.
+
+Runner privado novo preserva campanha01/base/v2 e orçamento não usado da live02.
+Agora recusa -O/PYTHONOPTIMIZE, congela também seus dez arquivos/helpers e confirma
+cancelamento, worker terminado, slots restaurados e perfil parado antes do recibo
+de sucesso. Se worker não termina, não lê contador protegido pelo lock: registra
+contagem final desconhecida, sem travar ou declarar sucesso. Teste do finally real
+reproduziu o bloqueio; corrigido, foco25pass. REDs e falha de namespace do teste
+preservados. Fixture05 passou6chamadas simuladas/4interações
+HTTP/Core/store reais, incluindo duas leituras, lembrança posterior e controle.
+Não é prova com modelo real. Standard03 passou; live02 encerrou como descrito
+acima. A autorização até6turnos não será reutilizada. Sem cotas antigas, login
+manual novo, retry do JARVIS ou API paga; requisições internas nativas desconhecidas.
+
+Voz mantém adiamento:RAM inicial1,06GiB; rechecagem após gate/login4,04GiB<guarda5GiB.
+Nenhuma síntese/pesos,
+troca da R0/perfil ou aplicativos fechados. Sem commit/push/readiness. Recibos
+durable-timeout-20261105-*, codex-native-review-20261105-01 e natural-tools-* privados.
+
+## Conversa natural com ferramentas e preparação da voz — 2026-11-04
+
+Mesmo WIP F01/F02/F05. ModelDialogueConfig.report_tools é composição host-only
+opcional do loop de relatórios existente, com mesmo port/model/provider/history/
+cancelamento/prazo. O Core seleciona analysis antes do modelo; saudações/recordação
+continuam no diálogo sem tools. Não relaxa shared.run_tool_loop, citações ou síntese.
+Parent guard permanece ativo até a publicação; conflitos, troca de binding ou falha
+não viram fallback de conversa. Ferramenta inicial: read_local_report allowlisted,
+até três arquivos escolhidos pelo host, sem caminhos livres, shell/browser ou escrita.
+
+Perfil privado v3 exige interaction_scope=dialogue_tools e reports1..3; v1/v2 intactos.
+Mesma rota /api/dialogue, consentimento por pergunta nas duas fases; ticket fixa
+jarvis-local-dialogue-tools-v1. Projeção estrita une os dois renderers existentes,
+mantendo fonte USER, citações e final canônica. Chat e narração ticket-only exibem/
+falam somente reply/analysis literal, detalhes/fontes recolhidos; falha não fala o
+prefixo técnico. Nenhuma segunda memória ou seleção de arquivo pelo navegador.
+
+Testes focais passaram: API83, perfil88, Core106+scoped118, Web246/Node1499,
+voz403. Recibos RED preservados. Cinco casos TCP do Core falharam sob sandbox e
+a seleção idêntica passou escalada sem patch/prazo maior; não atribuir causa
+exclusiva. JUnit Node com NUL em nomes antigos preservado; TAP registra o resultado.
+Browser natural-tools01 passou: Core/HTTP/SQLite/arquivos reais, modelo/tom simulados,
+saudação→2leituras→recordação,5inferências fixture/3narrações, esfera por RMS,
+desktop1672x941/mobile390x844 sem overflow/erro JS,401 inicial esperado. Playwright
+instalado porque Browser plugin ausente; instâncias próprias encerradas.
+
+Standard natural-tools01 passou:13.704pass/124skip, zero falhas/erros,
+1.051fontes sem drift,1.682s. A campanha real HTTP live01 encerrou com4/6turnos:
+saudação e análise útil com duas leituras/citações passaram; a verificação da
+memória falhou localmente antes da quinta inferência. Controle não executado;
+duas reservas fechadas/não reutilizáveis, sem reabrir recibos ou tentar de novo.
+Causa comprovada: pares com prefixos do assistente somavam6.897caracteres e
+expulsavam a saudação do teto4.000. O fixture mascarava o problema: recall escapado
+do assistente disparava falso positivo UNC no filtro de texto depois omitido.
+
+Correção exclusiva da composição v3: histórico de recordação projeta USER exato
+e marcador fixo de omissão do ASSISTANT, explicitamente não evidência nem fala
+passada. Store/finais canônicas intactos, mesmo sujeito/sessão,3pares/4.000chars;
+USER sensível continua excluído. Defaults v2/legados continuam com pares completos.
+Eventos history_selected marcam history_projection=user_recall_only. Guard do pai
+obrigatório; modo não aceita contexto de agente/histórico fornecido separadamente.
+Regressão203pass/Ruff; replay read-only das duas rows reais preserva ambas as
+falas USER em232chars. API cobre recall de relatório found e not_found. Browser02
+e fixture03 HTTP passaram com modelo/tom simulados; controle omitiu histórico.
+
+Voz ganhou minimum_available_ram_bytes host-only/default0, rechecado antes de
+cada worker. Candidato privado R0-derivado (Qwen0.6/ICL/L02/seed42) preparado sem
+selecionar voz ativa; perfil antigo tem caminhos anteriores à movimentação e
+baseline diferente. R0/referências preservadas por hash. TTS real adiado:0,952GiB
+livres versus guarda5GiB; zero modelos carregados/sínteses/apps encerrados.
+Admissão RAM não reserva memória nem garante ausência de OOM durante a geração.
+
+Usuário autorizou outra NOVA campanha de até6turnos nativos na mesma conta/gpt-6.1-sol,
+apenas dados sintéticos, depois do gate completo: saudação, duas leituras+final,
+lembrança posterior e controle sem histórico. Sem novo login manual, API paga,
+retry do JARVIS ou cotas antigas; requisições internas/renovação são geridas pelo
+Codex e não equivalem a um número exato de inferências upstream. Standard02 após a
+correção falhou por TimeoutExpired de30s no caso de crash após commit/after_deadline
+da retomada durável:530pass/8skip/1fail,1.053fontes sem drift,1.186s. Não aumentar
+prazo nem atribuir causa ao espaço sem diagnóstico. Nova campanha live02 não iniciou;
+zero turnos do novo orçamento usados. Usuário priorizou limpeza da Temp; recibos do
+gate/campanhas, runtime ativo, históricos e áudios fora dos alvos. As duas reservas
+de live01 continuam fechadas. Retomar diagnóstico/novo gate antes de qualquer prova
+real. Sem commit/push ou promoção de readiness.
+
+Limpeza seletiva da Temp concluída a pedido do usuário:24.717 bancos sintéticos
+antigos removidos permanentemente,8,44GB lógicos; ganho líquido medido nos dois
+lotes8,07GB, C:12,96GB livres ao final. Sem remoção recursiva, apps fechados ou
+alvos fora de AppData/Local/Temp. Projetos, histórico dos chats, mídias/documentos
+e recibos preservados; SHA256 de R0 raw/preview, L02 e perfil ativo de voz idênticos.
+Recibo privado temp-cleanup-summary-20261104.json. Limpeza não aprova o gate nem
+consome/autoriza turnos adicionais; diagnóstico do timeout continua pendente.
+
+## Prova real de diálogo concluída; estudo MiroFish — 2026-11-04
+
+Nova autorização independente: até 3 turnos nativos, mesma conta e gpt-6.1-sol,
+sem API paga. Campanha social-dialogue-live-20261104-02 passou e encerrou 3/3:
+saudação natural; segunda interação recuperou exatamente “Olá, JARVIS!” de uma
+fonte USER canônica; controle com a mesma pergunta e sem histórico no request
+respondeu que não sabe. Mesmo objeto Core, store, sujeito/sessão e três registros.
+Todos os snapshots completed/closed, cleanup confirmado, zero itens de ferramenta
+ou retry observado. Os turnos são de aplicação; requisições internas do Codex
+continuam desconhecidas. Sem novo login manual, aquecimento ou cotas anteriores.
+
+Timeout corrigido no runner privado v2, não nos prazos do produto: revisão explícita
+por stdin sem cronômetro de 180s, somente após worker e processo nativo encerrados.
+Estado awaiting_root_review fica durável; EOF, recusa ou interrupção fecha a prova,
+nunca aceita/avança sozinho. Prazo de inferência continua 100s. Doze testes passaram,
+incluindo atraso com relógio virtual além do limite antigo, negativas e EOF; ensaio
+offline03 passou nos três turnos. Recibos antigos e campanha01 parcial preservados.
+
+Standard02 anterior continua aplicável: 13.618pass/124skip, zero falhas/erros;
+manifesto confirmou runtime/testes idênticos, só três documentos mudaram antes
+desta rodada. Quick novo passou antes do live. Auditoria posterior dos três
+requests/resultados/revisões passou, incluindo fonte USER e controle sem vazamento
+do histórico. Recibos social-dialogue-v2-* e live02 privados; não publicar perfis.
+Esta prova é Core/AnalysisService com modelo real, não prova HTTP/browser com modelo
+real, ferramentas unificadas, voz real ou memória semântica geral. R0 intacta.
+
+[MiroFish](docs/implementation/mirofish-assessment-2026-11-04.md) estudado por código
+pinado: referência E2 para simulação de cenários, reconciliação de efeitos e barreiras
+de conclusão da memória. Sem instalação, execução, chamadas de modelo ou integração.
+Zep Cloud, orçamento/API, licença AGPL-3.0 e estado multiprocesso exigem avaliação;
+não substituir Core/store nem atribuir validade preditiva às personas simuladas.
+Próximos aceites de produto: diálogo contínuo útil, ferramentas no mesmo fluxo e voz
+natural/rápida, com provas próprias. Sem commit/push ou promoção de readiness.
+
+## Saudações no diálogo e adaptação nativa verificada — 2026-11-04
+
+Mesmo WIP F01/F02/F05. ExecutiveEngine.direct aceita allow_social_turns como bool
+host-only/default-off; Orchestrator só o seleciona com ModelDialogueConfig válido,
+sem missão, adapter, fontes revisadas ou loop concorrente. Lista literal limitada
+de saudações/agradecimentos/despedidas, com Jarvis opcional, até80caracteres; não
+reconhece prefixos de comandos, textos com instruções extras ou controles Unicode.
+Resolve a ambiguidade antes de planejamento/governança, sem reclassificar decisões
+posteriores. Permissões, memória, provider, voz/R0 e protocolo Web permanecem iguais.
+Rollback: retirar o perfil de diálogo/ModelDialogueConfig; comportamento padrão intacto.
+
+RED do fluxo confirmou saudação retida sem inferência. Foco173pass, lint passou.
+Browser01 com Core/HTTP reais e modelo/áudio simulados: saudação curta, lembrança
+USER na segunda interação, narração exata e RMS variável em desktop1672x941/mobile
+390x844, sem overflow/erro JS;401 inicial esperado. Browser plugin com skill ausente,
+Playwright instalado, browser/servidor próprios encerrados. Ensaio offline02 do runner
+confirmou três turnos, mesmo Core/store e histórico omitido no controle. Recibos privados
+social-dialogue-*; falha inicial de import da fixture preservada, corrigida antes do RED.
+
+Usuário autorizou NOVA campanha nativa de até3turnos com mesma conta/gpt-6.1-sol,
+depois do gate: saudação, lembrança e controle sem histórico. Sem novo login manual,
+retry do JARVIS, aquecimento, API paga ou cotas antigas. Renovação gerenciada pelo
+Codex; requisições internas desconhecidas,3turnos não equivalem a3inferências upstream.
+Runner usa perfis privados v2 separados (2+1), Core canônico único e observação
+transparente do request/resultado; root revisa a semântica de cada fase. Para na
+primeira falha e fecha sobras. Standard02 integral aprovado:13.618pass/124skip,
+zero falhas/erros,1.042fontes sem drift,1.296s. Auditoria pré-documentos passou;
+runtime/testes permanecem congelados desde esse gate.
+Gate01 interrompido deliberadamente após aprovação do usuário para adaptar o
+Codex instalado:recibo reprovado/incompleto preservado, sem drift ou inferência.
+O executável antigo22cfb1d302613eae não existe mais. Instalado0.166.0-alpha.6,
+SHA925c7d0665ffa49b0dcf748e034a805a04da984164ac92301432073b47789b99:
+schemas467 gerados offline, initialize e admissão real efêmera/read-only passaram
+no guard existente com perfil vazio, sem account RPC/login/turn de modelo. Patch
+aceita só esse digest adicional no adaptador nativo; pin legado/relay, catálogo,
+conta e guards de admissão intactos. Hash desconhecido/modificado continua recusado.
+RED1fail/69pass, regressão305pass/lint. Gate02 antecedeu a campanha real.
+
+Campanha social-dialogue-live-20261104-01 parcial e encerrada:2/3turnos de aplicação,
+mesma conta e gpt-6.1-sol. Saudação respondeu “Olá! Como posso ajudar você hoje?”;
+a segunda resposta recuperou literalmente “Olá, JARVIS!”, com fonte USER válida e
+duas linhas canônicas no mesmo Core/store. Ambos os snapshots nativos completed,
+sem itens de ferramenta ou retry observado, cleanup confirmado. A campanha usa o
+Core/AnalysisService real, não uma prova com modelo real via HTTP/browser.
+
+O runner aguardou a revisão do root da segunda resposta por180s e encerrou com
+queue.Empty; a validação não foi enviada a tempo. Falha de condução da prova, não
+falha observada do modelo/transporte. Revisão posterior confirmou o acerto literal,
+sem reabrir a campanha nem alterar os recibos originais. Controle sem histórico
+não executado:aceite comparativo incompleto. O turno restante foi fechado e não
+pode ser reutilizado. budget/failure/post-close-review preservam o resultado;
+zero novo login manual, retry do JARVIS ou API paga. Requisições internas do Codex
+desconhecidas. Nenhum TTS real ou alteração da R0, sem commit/push/readiness.
+Continuidade semântica da prosa gerada, conversa com ferramentas unificada, qualidade
+da voz e full duplex continuam pendentes; esta fatia não resolve pedidos vagos genéricos.
+
+## Diálogo sem relatórios conectado à Web UI — 2026-11-02
+
+Continuação do mesmo WIP F01/F02/F05. Perfil privado v2 explicitamente selecionado
+pelo host: interaction_scope=dialogue, reports vazio; v1 permanece reports-only.
+Reutiliza provider Codex nativo, orçamento finito/lazy, Core e memória existentes.
+Rotas separadas /api/dialogue-tickets e /api/dialogue, DTO jarvis-local-dialogue-v1,
+consentimento true por pergunta nas duas etapas, sem seleção de modelo pelo browser.
+Não prepara conta nem habilita inferência no boot. Falha do diálogo encerra o perfil,
+sem retry/reparo/fallback; GET de resultado não consome nova chamada.
+
+Chat cinematográfico recebe reply literal validado, recordação atribuída ao USER,
+registro canônico íntegro recolhido e mesma esfera. Três opções de modo exclusivas,
+desmarcadas ao enviar/busy/retirar sessão. Fala opt-in lê somente o reply validado
+do ticket do servidor; saída inválida/não concluída não vira narração técnica.
+Memória e governança não foram deslocadas para o cliente. Projeções são apresentação,
+não provas de verdade ou autorização para ações. R0 e pipeline de síntese intactos.
+
+Prova browser01 passou com Core/SQLite/HTTP reais, port simulado e tom PCM silenciado:
+duas interações, marcador recuperado na segunda, GET sem reinferência, duas narrações
+exatas, RMS variável na esfera, desktop1672x941/mobile390x844 sem overflow/erro JS.
+Browser plugin ausente; Playwright/Chrome instalados, instância própria encerrada.
+Único aviso401 esperado antes do pareamento. Zero conta/modelo/TTS reais nesta rodada.
+Regressão Node:1.436pass; Python ampliado:573pass. Browser03 confirmou também
+exclusão dos três modos, recusa de seleção múltipla forjada e reset dos consentimentos.
+Standard integral web-dialogue-standard-20261102-01 aprovado:13.574pass/124skip,
+zero falhas/erros,1.041fontes sem drift,2.033s. Auditoria antes dos documentos passou;
+nenhum runtime/teste foi alterado após o congelamento. Falhas anteriores de fixtures,
+expectativas e instrumentação foram corrigidas e seus recibos preservados.
+Verificação local desta fatia concluída; aceite com modelo/voz reais permanece aberto.
+
+Limites mantidos: conversa clara/general_assistance, sem tools/relatórios neste modo;
+análise com ferramentas antiga preservada em rotas/perfil separados. Saudações curtas
+e continuidade semântica da prosa gerada continuam pendentes. Nova prova real exige
+novo orçamento autorizado: campanhas anteriores encerradas, sem reaproveitar cotas.
+Sem commit/push ou promoção de readiness. Próximo aceite: perfil privado v2 autorizado
+e prova real do novo caminho, depois de encerrar esta verificação local.
+
+## Diálogo sem relatórios no Core — 2026-11-01
+
+Mesmo WIP F01/F02/F05, opt-in host-only por ModelDialogueConfig/model_dialogue.
+Uma invocação do port por interação admitida; proposta JSON de reply + recall,
+sem reports/tools, retry, reparo, novo provider ou segundo store. Reutiliza
+ModelInferencePort, controles do loop existente, seleção de histórico canônico,
+atribuição literal USER e síntese soberana. Não altera o loop de análise com
+ferramentas nem seus requisitos de observação/citação.
+
+Diagnóstico nativo: pedidos cotidianos eram escalados para specialist_handoff
+acima de assist_only e corretamente contidos pela governança. Neste opt-in,
+PlanningContext.conversation_only restringe o plano antes da avaliação: somente
+general_assistance clara, sem riscos, missão, adapter ou outro loop ativo.
+A tarefa técnica conversational_reply usa o frame conversation, que exige
+core_guidance_only, só core_reasoning, sem handoff,
+tool ou validação humana pendente. Recusas, esclarecimentos e ações não são
+reclassificados após a governança. Um nome de task não concede essas capacidades.
+
+Prazo/cancelamento e vínculos são rechecados até a síntese; saída tardia,
+malformada, mutada ou lembrança sem fonte USER não é publicada. Histórico é
+opt-in, mesmo sujeito/sessão, até três pares/4.000 caracteres, pelo seletor já
+existente. Anexos gerados continuam excluídos do histórico de planejamento;
+não há comprovação de continuidade semântica sobre respostas anteriores.
+Pedidos curtos/ambíguos ainda podem exigir esclarecimento nativo.
+
+Provas locais: RED inicial sem chamada;73 testes novos passaram, incluindo
+segunda interação após reinício, controle sem histórico, isolamento e conflito
+com loops globais/scoped. Provider Codex nativo testado com transporte simulado,
+sem conta. Regressão final1.251pass/7skip. Auditoria contra standard05 confirmou
+oito fontes/testes previstos, nenhum drift alheio ou mudança no front-end.
+Standard diálogo01 reprovou em recusa403 do relay legado:3.321pass/42skip/1fail,
+1.035fontes sem drift, WinError10053 antes do status. Produção explicitamente
+não lê corpo sem autorização; o teste enviava corpo inteiro contra fechamento
+precoce. Teste de entrega403 agora envia só headers; cobertura separada com corpo
+completo aceita apenas403 ou reset, exige zero tokens/reservas/upstream, sem
+retry. Negativas em memória também impedem leitura/parsing do corpo e comprovam
+reserva disponível para o pedido legítimo seguinte.57testes do relay passaram;
+produção/auth/prazos intactos. Não se prova causa exclusiva de todos os10053.
+Standard diálogo02 integral aprovado:13.542pass/124skip, zero falhas/erros,
+1.035fontes sem drift; recibo model-dialogue-standard-20261101-02. Recibo01
+reprovado preservado. A mudança adicional limitou-se ao teste do relay; o código
+de produção dele não mudou. Verificação local fechada, sem promover readiness.
+
+Ainda não exposto na Web, CLI de produto ou loader de perfil: v1 continua exigindo
+relatórios. Voz/R0 intactas. Zero chamadas reais, login, download, commit ou push.
+Próximo aceite: composição Web explícita, apresentação validada e nova prova real
+autorizada; campanhas nativas anteriores permanecem encerradas.
+
+## Conversa no visual cinematográfico — 2026-11-01
+
+Mesmo WIP F01/F02/F05, sem promover chat irrestrito ou reabrir campanhas nativas.
+Thread de mensagens com usuário/JARVIS, leitura validada da análise e lembrança,
+fontes e registro integral recolhidos por padrão. Enter envia; Shift+Enter e IME
+não enviam. A visão efêmera é limitada a oito pares/524.288 caracteres de finais,
+limpa em troca de sessão/desconexão/pagehide e não alimenta uma segunda memória.
+Recuperação do mesmo ticket não duplica mensagens nem apaga rascunho diferente.
+Nós/disclosures estáveis preservam foco e fontes abertas; conclusão não rouba foco
+deliberadamente movido para outra área. Payloads/consentimentos/Core intactos.
+O mesmo canvas passa a uma faixa compacta sticky durante a conversa, visível
+mesmo ao focar o composer em desktop/mobile; retorna ao palco ao limpar a sessão.
+Não duplica esfera/áudio nem sobrepõe consentimentos. Em altura até480px a faixa
+fica no fluxo para preservar legibilidade. Preâmbulo técnico não pisca no corpo
+da mensagem enquanto a projeção é validada; integral permanece nos detalhes.
+
+Fala opt-in continua ligada exclusivamente ao ticket do servidor. Para análises
+nativas concluídas com allow, o mesmo parser canônico permite leitura parcial
+literal de análise + lembrança atribuída, sem novo resumo/modelo ou texto livre
+do browser. Integral/fontes continuam disponíveis; projeção inválida mantém
+fallback integral e recusas/condições continuam sem narração. Limite de fala,
+idempotência, auditoria e ausência de envio automático do microfone preservados.
+Esfera usa amplitude real do playback; estado obsoleto não ressuscita no BFCache.
+Isso não comprova qualidade/clonagem, redução de latência ou full duplex.
+
+Provas locais desta rodada: RED/GREEN da thread e narração; 283 casos Python
+de voz/projeção/HTTP aprovados fora do sandbox (WinError10013 no loopback dentro
+dele, sem alteração de produto para contornar). Browser com Core/HTTP reais,
+provider roteirizado e tom sintético mudo confirmou duas interações, ferramentas,
+lembrança USER, dois áudios ligados aos tickets e esfera variando com silêncio.
+Zero chamadas reais/modelos/TTS, zero conta ou microfone. Capturas desktop1672 e
+mobile390, sem overflow/page_errors; 401 inicial pré-pareamento esperado.
+Integração final focada:364 casos Python passaram; Node:1.408 casos,30 arquivos.
+Browser07 comprovou esfera dentro do viewport durante fala desktop/mobile.
+Browser04 revelou esfera fora da tela;05 mostrou overflow após compactar painéis;
+06 expirou no clique de pareamento, sem modelo. Recibos preservados;07 passou
+isolado após a RAM livre voltar de~220MB para~4GB, sem fechar apps do usuário.
+Não se atribui causa exclusiva das expirações ao recurso. Gate03 falhou no
+subprocesso Python do teste Node (statusnull); runner Node limita concorrência
+a2, sem ampliar prazos, remover casos ou fazer retry. Gate02 havia detectado
+checkbox não limpo em envio duplicado bloqueado; corrigido e testado.
+Gate01 interrompido. Gate04 reprovou em create-agent no teste de colaboração
+test_two_host_destinations_survive_restart_without_crossing_models:388pass,
+8skip,1fail, limite40s no subprocesso;1.030fontes sem drift. Esse caso isolado
+passou (suíte81,699s), o que não aprova gate nem prova causa exclusiva de RAM.
+Revisão da fonte não encontrou inferência/endpoint/lockcíclico nessa criação;
+paga boot integral do Core/registries/schemas SQLite antes de inserir o agente.
+Core/CLI não foram alterados especulativamente. RAM livre final~1,2GB; execuções
+pesadas encerradas, apps do usuário preservados. Na etapa04 a rodada permaneceu
+parcial; a continuação abaixo registra a nova verificação completa.
+
+Continuação: leitura imutável do runtime falho encontrou apenas as primeiras
+tabelas de memória e journal, sem events.db; hashes originais preservados.
+Reprodução SQLite confirmou DDLs autocommitadas: falhas deixavam esquema parcial,
+visível a outro leitor. SqliteMemoryRepository agora inicia BEGIN IMMEDIATE
+dentro do executescript e confirma só após as migrações; exceção propagada faz
+rollback pelo contexto existente. Sem mudar esquema, durabilidade, timeout,
+contratos, Core/CLI, conta ou histórico; usa transação nativa, sem dependência.
+Sete testes novos: RED5fail/2pass, GREEN7pass; regressão299casos com293pass e
+6skips PostgreSQL, incluindo ferramentas/memória na segunda interação e o caso
+de destinos que expirou. Não são novas chamadas reais. Benchmark isolado, três
+pares alternados: mediana de criação1,550s→0,070s, reabertura0,027s→0,006s;
+mesmos schema/durabilidade, integridade ok. Não mede latência da conversa nem
+prova causa exclusiva do timeout. Recibos privados sqlite-startup-* preservados.
+Standard05 integral aprovado:13.464pass/124skip, zero falhas/erros,1.031fontes
+sem drift; recibo natural-chat-standard-20261101-05. Os gates01..04 continuam
+registrados com seus resultados originais. Fecha a verificação local desta
+revisão, sem promover readiness, chat irrestrito ou nova prova com modelo real.
+
+[Ranking por capacidade](docs/implementation/capability-repository-ranking-2026-11-01.md)
+documenta candidatos, licenças/pins, evidência e próximos aceites; é estudo, não
+integração ou fila paralela. [Operação e limites](docs/operations/codex-native-integration-2026-10-30.md).
+
+## Conversa Web com Codex nativo: opt-in e apresentação legível — 2026-10-30
+
+Mesmo WIP F01/F02/F05. Composição host-only disponível por
+--enable-native-conversation/--native-conversation-profile, desligada por padrão.
+Perfil JSON privado fixa conta/modelo, até três relatórios, histórico Core e
+orçamento finito por servidor; browser envia somente ticket/query/consent.
+Sessão/CSRF, single-flight, revogação e publicação canônica preservados; falha
+após inferência fecha o uso do perfil, sem retry/fallback/API paga. NativeSession
+agora recusa config.toml no perfil antes de conta/turnos e durante as guardas;
+não apaga configuração nem atesta toda política de máquina.
+
+Web mantém esfera/painéis/cinemática e voz integral existentes. Opt-in vale só
+para a análise dos relatórios selecionados, não chat irrestrito ou novos grants.
+Análise legível, recordação atribuída e citações vêm do anexo canônico exato;
+a final completa/preâmbulo continuam disponíveis. Dados são textContent, não
+HTML; resultados tardios de ticket/sessão retirados não restauram projeção.
+Histórico continua selecionado pelo Core, não pela projeção de colaboração.
+
+Verificação local: 91 novos testes Node; 277 focados Python e 396 regressões
+Web/API, zero falhas/erros nos recibos correspondentes. Não somar escopos.
+Bateria combinada final: 246 casos passaram após ajuste de retorno condicional.
+A v3 preserva allow_with_conditions em respostas nativas fora de escopo, sem
+reclassificar a decisão para allow ou declarar conclusão Codex; v1/v2 intactas.
+Browser04 passou com HTTP/Core reais e provider roteirizado: desktop 1440/mobile 390,
+sem overflow/page_errors, seis inferências fixture, zero chamadas reais/contas/voz.
+O aviso 401 inicial de GET/api/session antes de parear foi registrado como esperado.
+Browser01 falhou no oráculo QA que confundia módulo estático com rota de API;
+zero inferências nessa tentativa, recibo preservado, não reclassificado.
+
+Continuação em 2026-10-31: a execução de 30/10 foi interrompida em 99%, sem
+JUnit/recibo terminal; não conta como aprovação. Standards 31-01 e 31-02
+terminaram cada um com 13.389 passed/124 skipped/1 failed, zero drift nas mesmas
+1.024 fontes. Primeiro: SQLite unable to open database file ao gravar plan_built;
+segundo: WinError10053 no segundo POST local do relay antigo, antes de receber
+a recusa 409. O primeiro caso passou na pasta privada oficial --temp-root,
+mas a causa externa de I/O não foi identificada; não houve patch especulativo
+no Core. Todos os recibos falhos permanecem preservados.
+
+Recusa de duplicata autenticada agora descarta somente corpo bem enquadrado,
+até 512.000 bytes/50 ms, antes do 409; sem parse, token, reserva ou upstream
+adicional. RED controlado mostrou 23 bytes não consumidos; 52 testes de relay
+passaram após o ajuste. --fail-fast opt-in do gate preserva default e seleção:
+47 testes, inclusive exit 1/JUnit falho e execução integral quando tudo passa.
+Regressão conjunta final: 439 passed; Ruff global aprovado. Escopos sobrepostos,
+não somar. Perguntas exatas passaram no Core com nove invocações roteirizadas,
+zero conta/modelo real; isto não comprova qualidade do modelo.
+
+Standard 31-03 aprovado: 13.554 casos, 13.430 passed/124 skipped, zero falhas ou
+erros, exit 0, 1.994,421 s. As 1.024 fontes ficaram idênticas durante gate e
+campanha; fail-fast não interrompeu a suíte e o recibo exige o total integral.
+
+Prova REAL Web native-web-campaign-20261030-01, executada em 31/10, passou com
+a mesma conta/gpt-6.1-sol: seed 12/180/lacuna pendente; controle 13/170/corrigida
+e recall not_found; segunda interação 13/170/corrigida e cobalto-luar-738 de
+trecho USER da primeira. Marker ausente da nova pergunta e do request completo
+do controle, sem negação contraditória na análise. Root leu e aceitou as três
+finais; revisão independente concordou. Duas leituras por fase, zero despachos
+operacionais, restart/export e DOM canônicos exatos, desktop/mobile sem overflow.
+
+Foram nove turnos reservados/iniciados/concluídos, três por fase; orçamento
+fechado 9/9, sem saldo reutilizável. Sem login novo, retry do JARVIS ou API paga;
+refresh/requests internos do Codex continuam desconhecidos. Uma recuperação GET
+do mesmo ticket por fase, sem reenviar perguntas. Browser/servidores próprios
+fechados; conta/perfil preservados. Composição real instrumentada por observer
+transparente e Core factory explícita de clone somente no controle; backend não
+injetado. Não é benchmark pareado nem prova de composição default irrestrita.
+
+Limites restantes: análise opt-in de relatórios selecionados, não chat genérico,
+memória pessoal geral, voz fluida ou SOTA/readiness. Nesta prova, cada fase Web
+levou cerca de 31–42 s incluindo renderização/capturas; não é benchmark de latência.
+Próximo slice é ampliar uso cotidiano e reduzir espera, mantendo a mesma autoridade
+do Core; novos turnos exigem novo orçamento. Fechamento posterior somente MD,
+com quick/auditoria de delta próprios. Operação/limites/rollback no
+[runbook existente](docs/operations/codex-native-integration-2026-10-30.md).
+
+## Integração nativa Codex: ferramentas e memória comprovadas — 2026-10-30
+
+Mesmo WIP F01/F02/F05. Novo provider experimental, default-off, usa o App Server
+com provider openai e login ChatGPT gerenciado pelo Codex, sem SIWC/relay Python
+ou importação de tokens. Perfil privado isolado; caminho físico MSIX atestado,
+pins de CLI/catálogo e vínculo de conta exigido antes de thread/start. Core,
+ferramentas, memória e síntese existentes preservados; sem registry/seletor Web
+ou troca do motor padrão. Ferramentas nativas não executam ações do JARVIS.
+
+Campanha NOVA codex-native-campaign-20261030-03 encerrou 10/10 turnos de aplicação:
+1 conversa simples e 3 por fase seed/controle/memória. Cada fase Core concluiu
+duas leituras e final; seed correto 12/180/lacuna pendente, follow-ups corretos
+13/170/lacuna corrigida. Controle sem histórico: não sabe o marcador. Memória:
+recupera quartzo-luar-483 de trecho USER atribuído, sem contradição na análise.
+Root leu/aceitou as três saídas completas; revisão independente concordou.
+Restart/export canônicos exatos, seed/clones preservados, zero despachos
+operacionais, cleanup confirmado e fontes sem drift. Não houve retry do host,
+aquecimento ou API paga. Dez turnos iniciados/concluídos observados; requisições,
+recuperação e refresh internos nativos permanecem desconhecidos, não são 10
+inferências upstream garantidas. Orçamento encerrado, sem saldo reutilizável.
+
+96 casos focados e 29 suplementares passaram; quick pré-piloto passou sem drift.
+Standard codex-native-standard-20261030-01 aprovado: 13.322 casos, 13.198 passed,
+124 skipped, zero falhas/erros, exit 0, 2.173,312 s; 1.015 fontes idênticas
+antes/depois. Fechamento posterior somente MD, com auditoria de delta separada;
+runtime/testes/contratos permanecem os mesmos do gate, sem novas inferências.
+Não é comparação pareada com baseline, personalização geral, SOTA ou voz fluida.
+A síntese completa ainda contém preâmbulo técnico: próximo slice é expor esta
+composição opt-in e uma apresentação conversacional utilizável sem nova memória
+ou bypass do Core. Perfil atual sem config.toml; backendOrigin não atesta todo
+override futuro de endpoint, e admissão de configuração requer endurecimento
+antes de exposição ampla. Transporte relay/SIWC antigo não foi corrigido
+nem reclassificado. Operação, evidências, limitações e rollback no
+[runbook nativo](docs/operations/codex-native-integration-2026-10-30.md).
+
+## Adaptador experimental Codex App Server — 2026-10-29
+
+Fechamento em2026-10-30: adaptador default-off preserva Core/ferramentas/memória/
+síntese. Standard codex-adapter-standard-20261029-01 aprovado:13235casos,
+13111passed/124skipped/0failed/0errors,exit0,2293,547s,1008arquivos não ignorados
+idênticos antes/depois. Foco03:122passagens; helpers privados:20+28fixtures sem
+conta/modelo. As contagens se sobrepõem ou pertencem a escopos diferentes; não somar.
+CLI/loopback detectou continuação interna, contida por relay de uma tentativa
+upstream/proposta. Prova09 com nomes nativos não observou execução, mas tentou
+segunda chamada local: não atesta ausência de continuação nem sandbox geral.
+
+Campanha NOVA autorizada até8: sessão expirada renovada uma única vez, mesma
+conta/perfil/host/escopo; catálogo e seleção gpt-6.1-sol passaram. Controle parou
+em1tentativa/1POST: relay recebeuHTTP200 sem Content-Type, recusou antes SSE,
+bytes repassados0/extras0/cleanup confirmado. Nenhuma saída aceita, leitura útil
+ou fase de memória concluída; sem retry/API paga. Sete tentativas encerradas,
+não reutilizáveis; tokens/custo desconhecidos. Auditoria offline preservou
+fontes/helpers/seed e o clone de memória byte a byte. Nenhuma promoção/readiness.
+O upstream usa nosso relay Python; isto não é prova com pilha HTTPS nativa
+independente do Codex nem identifica a origem remota da resposta. Baseline só
+histórico, comparação pareada não estabelecida. Fechamento altera somente MD
+depois do gate/campanha; runtime congelado não foi modificado. Evidências e
+próximo diagnóstico no [runbook](docs/operations/codex-app-server-experiment-2026-10-29.md).
+
+
+## Gate completo encerrado e prova OAuth — 2026-10-29
+
+Gate standard finish-standard-20261029-01 aprovado:13113casos,12989passed,
+124skipped, zero falhas/erros,exit0,2291,094s. Todos os998arquivos não ignorados
+(incluindo documentação) permaneceram idênticos antes/depois. Nenhuma edição
+durante a execução; frentes paralelas trabalharam só em artefatos externos.
+Não reclassifica o gate anterior invalidado por drift. Fechamento abaixo é só MD
+posterior ao gate e à campanha, sem alteração de runtime/prompts ou readiness.
+Multiagentes prepararam revisão semântica e helpers privados para gate novo,
+conta e controle-primeiro. Root verificou38fixtures sem conta/modelo/rede.
+Usuário autorizou campanha NOVA até8tentativas com mesma conta/gpt-6.1-sol.
+Sessão estava expirada: um único refresh sob lock, mesmo perfil/host/escopo,
+sem login novo/credenciais expostas. Catálogo e seleção passaram. Primeiro POST
+do controle recebeu200/HTTP1.1 sem Content-Type, parser limpo, encoding identity,
+TEchunked/CL ausente; recusado antes SSE por unsupported_response_encoding.
+Interrupção imediata em1/8tentativa,0inferências aceitas,memória0,sem retry.
+Sete tentativas não usadas encerradas/não reutilizáveis; tokens/custo desconhecidos.
+Auditoria offline confirmou fontes/seed iguais, requestcontrole sem marcador/
+histórico e clone de memória ainda byte a byte igual ao snapshot. Seed Qwen
+antigo não é resposta nova GPT. Não houve avaliação semântica do GPT nem prova
+de conversa útil: transporte continua bloqueando F01/F02/F05/MB236.
+GET HTTPS sem conta retornou401/JSON com media type presente: limita hipótese
+de perda sistemática local, não explica o POST autenticado. OpenAI Docs confirmou
+endpoint/contrato; não inventar MIME, mudar rota ou relaxar TLS. Próximo P0:
+diagnosticar a resposta autenticada antes de outra campanha, não retentar modelo.
+Evidência: finish-standard-20261029-01.{result,freeze}.json/JUnit;
+fresh-private-helpers-20261029.xml; fresh-account-20261029-renew-01.json;
+fresh-oauth-memory-20261029-01/{result,budget,root-review,recall-review-candidate}.json.
+Detalhes no [runbook](docs/operations/native-tool-reuse-2026-10-25.md).
+Sem novas dependências de produção, alterações de voz/R0, commit ou push.
+
+## Graphify sem modelos e protocolos por agente — 2026-10-29
+
+Experimento isolado graphify-code-20261029-01: graphifyy0.9.97 pinado,16arquivos
+Python copiados/hasheados, cinco perguntas/gold anteriores à extração, sem modelos,
+upload de fontes, skill global ou dependência de produção.353nós/951relações;
+localização de fontes nos retornos limitados: rg técnico10/10, grafo PT-BR9/10,
+grafo técnico10/10. Não é acurácia factual nem superioridade de memória/harness.
+Decisão: complemento experimental, sem substituir rg/memória ou promover.
+Revisão detectou inversão de caller/callee no caminho biblioteca+grafo não dirigido;
+usar apontadores para ler a fonte, não como prova de direção. Duas falhas iniciais
+do executor preservadas, incluindo proteção/caminhos longos Windows; não medem
+tempo do Graphify. Método, hashes e limites no [relatório](docs/implementation/graphify-code-only-experiment-2026-10-29.md).
+Multiagentes implementaram --binding-protocol REF=MODE por alias local:
+structured_json/native_tools/hermes_replay; omitidos herdam modo global existente.
+Matriz inteira validada antes de Core/rede/SQLite; native incompatível com recall
+atribuído/progresso vinculado continua recusado. Sem autodetect/fallback/retry,
+novos grants, contas, stores, defaults ou seletor Web. Root:175testes focados e
+88regressões passaram, zero falhas/skips;10checks privados do experimento verdes.
+Gate amplo anterior terminou12886passed/124skipped/zero falhas em2100s, mas mudou
+o hash de5arquivos durante execução: result.json marcou failed/source_drift.
+Não certifica estado final. Consulta restrita não via seus processos; checagem
+ampliada encontrou e acompanhou até o término. Gate standard final pendente;
+não declarar aprovação pela saída pytest isolada nem relançar concorrente.
+Conversa útil/ferramentas/memória permanece P0: última prova real semanticamente
+reprovada. Sem inferência real/OAuth/API paga, síntese vocal, troca da R0,
+commit/push ou promoção de readiness nesta rodada.
+
+## Continuação, destinos por agente e reuso vocal — 2026-10-28
+
+Mesmo WIP F01/F02/F05, com frentes independentes por multiagentes. Modo explícito
+--bound-tool-progress estreita schema ao ID novo/fontes não lidas e final com
+IDs observados. Reusa validação nativa de progresso/schema e replay Hermes;
+provider e transporte reconstroem esquema exato e detectam mutações. Core/grants,
+parser/recall/citações/limites intactos, sem repair/retry ou defaults novos.
+--binding-endpoint REF=URL permite destinos loopback por alias, mantendo fallback
+global; seleção inválida recusa antes de rede/SQLite. Não é API HTTPS autenticada.
+LocalFinalTtsConfig/perfil host agora expõem reuse_voice_prompt=False; True só
+Qwen em lote, reaproveitando condicionamento existente dentro do mesmo batch.
+Sem worker residente/streaming/ativação no perfil privado ou troca da R0/Core.
+Root:128testes de progresso/destinos/E2E,308voz e463regressões passaram, zero
+falhas/skips; gate quick passou e fontes congeladas. Primeiros testes novos
+reproduziram ausência das opções; erros de expectativa/configuração das novas
+fixtures corrigidos sem relaxar produção. Gate standard completo ainda pendente.
+Piloto progress-recall-qwen-20261028-01 encerrou3/8chamadas/3POSTs/2leituras e
+final, com restart/export/fontes/seed preservados. Grammar evitou repetição neste
+ensaio, mas análise negou marcador citado no recall e afirmou persistir trace gap
+que ambas as fontes atuais dizem corrigido. Root REJECT, controle0, sem retry;
+saldo encerrado/não reutilizável. Não provar memória por schema nem limpar prosa
+contraditória. Próximo P0: outro motor sob autorização própria ou validação factual
+bem delimitada, não mais prompt tuning até passar. Gate completo a acompanhar em
+priority-standard-20261028-01.result.json no diretório de artefatos, sem alegar
+aprovação enquanto não concluído. Sem OAuth/API paga/downloads/commit/push ou
+promoção de F01/F02/F05/F07/MB236. Operação nos runbooks existentes.
+
+## Qwen: cache de grafos e gargalo de compute — 2026-10-27
+
+Experimento privado qwen17-pipeline-20261027-01 implementou cache opt-in dos
+grafos GEN_CODE e perfil acústico/talker/vocoder. Fonte llama.cpp b11669,
+commit620d2225cc436ab0b001e3200e590e3b286ef9ab/MIT, cabeçalhos compatíveis;
+mtmd.dll recompilada com MSVC instalado, CUDA/runtime original preservados.
+Sem novo modelo/instalação global. Reuso só com chave compatível; vocoder,
+mudança de configuração ou erro invalidam cache. Rollback por flag/DLL privada.
+Quatro sínteses novas: baseline40,125s;cache38,922s;cache+flagCUDA38,735s;
+baseline39,109s; todas18,16s/227frames e iguais por SHA256 ao Qwen anterior.
+Média controles39,617s; reduções observadas1,75%/2,23%, abaixo de5% e dentro da
+variação dos controles1,016s. Candidatos executados uma vez: não há superioridade
+robusta. Sequência adaptativa, não ABBA replicado; flag CUDA solicitada sem
+trace independente de concorrência efetiva. Cache:223hits/8misses versus231
+misses; construção/alocação726,832→28,361ms, redução96,10% nessa etapa apenas.
+Perfil baseline:acústico21,791s/talker11,128s/vocoder3,296s; compute domina e
+é o próximo foco, antes de aumentar a complexidade para poupar menos de1s.
+RAM livre mínima3,004GiB/pico privado4,656GiB. Guardas1GiB livre/6GiB privado/
+360s mantidas, margem inicial5GiB. R0/L02/ledgers anteriores preservados.
+Quatro/quatro inferências encerradas, sem retry/ASR/aquecimento separado/upload/
+OAuth/API paga/processo persistente; não houve fechamento de aplicativos.
+Build nativo/teste de cache e27 testes locais passaram. RESULT.md/comparison.json
+do experimento contêm fontes, hashes, métricas e limitações. Igualdade do WAV
+preserva qualidade anterior neste caso, não comprova semelhança JARVIS contra
+R0. Core/default/readiness intactos; sem promoção ou streaming validado.
+Gate rápido passou:encoding/guardrails/ruff. Gate padrão chegou a10% sem falha
+observada e foi interrompido deliberadamente após cerca de10min; exit1 do runner
+por cancelamento pytest4294967295. Gate completo/liberação pendentes. Nenhum
+executor de voz ou Python permaneceu ativo; sem commit/push nesta rodada.
+
+## Qwen: perfil de latência e preservação da voz — 2026-10-27
+
+Operador pediu reduzir geração sem perder naturalidade/semelhança, mantendo R0.
+Novo ensaio privado qwen17-speed-20261027-01: perfil amostragem/pipeline,
+logs filtrados e duas configurações CPU4/1threads, mantendo todos os parâmetros
+vocais, L02/frase/pesos/seed. Duas inferências novas, ledger separado do antigo,
+sem retries/aquecimento separado/ASR/upload/API/OAuth/download/serviço persistente.
+A4threads:40,703s;B1thread:39,718s;ambos18,16s/227frames,exit0. WAVs dos dois
+idênticos byte a byte ao Qwen anterior por SHA256; R0/L02/prévia R0 preservadas.
+Ganho do par2,420% total,0,380% no pipeline, abaixo do critério material5%; não
+promovido nem tornado padrão. Uma execução por caso não é benchmark robusto.
+Amostragem consumiu0,337s,pipeline35,523s: próximo foco é separar previsão
+acústica/backbone/vocoder e estudar reuso de grafos/estado; threads não resolvem.
+Margem inicial baseada na execução física anterior:maior(queda RAM,pico working
+set)+1GiB de reserva+0,5GiB de variação, arredondando para cima; resultou4,5GiB.
+Guardas de execução mantidas:RAM livre1GiB,privado6GiB,deadline360s. Mínimos RAM
+livre A2,252GiB/B2,624GiB. Sem fechamento de aplicativos nesta rodada. Ledger
+histórico continua duas invocações e intacto; novo orçamento duas/duas encerrado.
+Código de produção/voz do Core/defaults/readiness não mudaram. Evidência/áudio e
+limitações em RESULT.md/comparison.json do ensaio privado. Identidade/naturalidade
+do JARVIS versus R0 continuam dependendo de audição; igualdade de WAV preserva
+o resultado anterior, não comprova que a clonagem já esteja satisfatória.
+
+## Segunda síntese Qwen1.7B concluída — 2026-10-27
+
+Operador autorizou reduzir pico do executor, encerrar processos dispensáveis e
+executar a segunda síntese se segura. Adaptador privado: contexto1024,
+batch/ubatch32, mmap explícito, repacking extra CPU desabilitado e bitmap L02
+liberado após condicionamento. Aquecimento segue desligado; guardas não foram
+reduzidas. Checagem real:68 tokens encapsulados/71posições;71+500<1024, sem corte.
+Processos sem janela de Teams/WhatsApp e WebViews próprios encerrados por
+sessão/caminho/identidade; quatro PIDs parados diretamente. Edge/Copilot
+preservados por janela ou descendente não reconhecido; Codex, Node, Windows,
+segurança e NVIDIA intactos. Sem exclusão de dados ou mudança de inicialização.
+Notificações dos aplicativos fechados podem ficar pausadas até reabri-los.
+RAM livre4,957→5,501GiB durante limpeza; medição inclui flutuações externas.
+Pré-checagem da síntese:5,524GiB livres. Uma invocação nova, mesma L02/frase R0,
+exit0:18,16s de áudio em40,328s,RTF2,221,227frames, sem corte no teto500. Mínimo
+RAM livre2,720GiB, pico privado4,653GiB e working set2,820GiB. Sem comparação
+causal de economia: rodada anterior parou cedo; ainda não é fala em tempo real.
+Orçamento original de duas invocações encerrado; sem retry, ASR, upload, API,
+OAuth, download ou troca de voz do Core. L02/R0 bruto/prévia R0 iguais por hash.
+Dezesseis testes de executor e cinco de prévia passaram. Ensaio privado
+qwen17-executor-20261027-02/SECOND-SYNTHESIS.md contém áudio, métricas e auditoria;
+prévia nova recebe só ganho linear, sem alterar bruto, pitch ou velocidade.
+Qualidade, identidade e conteúdo falado aguardam audição humana; R0 permanece
+controle, não houve promoção de capability nem mudança de código de produção.
+
+## Executor privado Qwen sem aquecimento — 2026-10-27
+
+Operador autorizou ajuste do executor e segunda síntese condicional à segurança,
+com mesma L02/frase R0. Adaptador privado separado usa APIs b11669 diretamente,
+sem inicialização comum com warmup; projetor recebe warmup=false. Controle de
+aquecimento e memória por etapa implementados, com supervisor independente a
+cada200ms, deadline360s, reserva de orçamento e saídas exclusivas. Originais do
+runtime/Core preservados. Cabeçalhos MIT adicionais308961bytes; download total
+2160261364bytes, abaixo dos3GB. Quinze testes locais passaram; sondagem real de
+DLLs/CUDA/configuração exit0,33DLLs conferidas contra ZIPs verificados. Fases de
+inferência ainda não exercitadas pelo adaptador: a checagem adiou antes dos pesos
+por RAM livre3,914GiB abaixo da margem conservadora5GiB; VRAM livre3,226GiB passou.
+Zero sínteses novas; ledger permanece em uma, segunda tentativa não consumida.
+Não fechar aplicativos alheios nem reduzir a guarda para forçar teste. Retomada
+pelo supervise.py no ensaio privado qwen17-executor-20261027-02, após liberar RAM;
+não há monitoramento persistente. R0/L02 intactos, sem promoção da voz do Core.
+Correção do relato anterior: não houve warmup separado pelo runner original,
+mas ausência de aquecimento interno não fora comprovada; o CLI b11669 habilita
+aquecimento por padrão e rejeita --no-warmup. Logs/ledger históricos preservados.
+
+## Voz privada e organização documental — 2026-10-27
+
+Operador autorizou Qwen3-TTS1.7B GGUF/runtime portátil, até3GB de download e
+duas sínteses locais com mesma L02/frase R0; confirmou primeiro plano no Windows
+sem suporte ao Codex Process Jobs. Runtime b11669/CUDA12.4 e pesos ca27d74
+verificados por SHA256:2159952403bytes de arquivos, sem instalação global.
+Uma tentativa com contexto2048/n500/seed42/temp0.9 parou pela guarda de RAM em
+6,833s, pico privado observado3,644GiB; áudio ausente e processo51132 encerrado.
+Não concluir defeito de timbre/modelo: a prova foi interrompida por recurso.
+Sem retry/segunda síntese/ASR extra, upload ou troca da voz do Core. R0/L02
+permanecem controle; segunda tentativa não usada, sem repetição automática.
+Full duplex é direção de design, não capability entregue; inspeção e aceites no
+[estudo de fluidez](docs/operations/fluid-conversation-options-2026-10-18.md).
+
+Limpeza documental conservadora:815linhas de abertura dos três mapas foram
+preservadas literalmente em [cronologia](docs/archive/implementation/planning-map-chronologies-2026-10-27.md),
+substituídas por63linhas de navegação; corpos numerados idênticos por hash,
+23backlinks mapeados e caminhos/âncoras preservados. Nenhum arquivo excluído ou
+movido, nenhuma mudança no Documento-Mestre, fila micro, readiness ou código.
+[Índice de navegação](docs/README.md) evita outra fila/fonte de estado. Alterações
+pendentes preservadas; sem commit/push. Resultado não equivale a auditoria de
+todos os documentos nem implantação de retenção automática.
+
+## Comparação de workspaces de agentes — 2026-10-27
+
+Operador pediu registrar nos documentos a análise Nightly OpenBot, CopilotKit
+OpenBot e OpenMausBot. Estudo canônico em
+[comparação](docs/implementation/agent-workspaces-comparison-2026-10-27.md), ligado
+à direção de absorção, mapas macro e plano de agentes/grupos. OpenMausBot é
+candidato a reuso seletivo do núcleo aberto; CopilotKit orienta governança;
+Nightly orienta sessões/filas/contexto, com limite de licença não comercial e
+defaults que não devem ser importados. Pins antigos e resultados anteriores
+foram preservados; a leitura main nova exige pin próprio antes de copiar código.
+Candidatos ligados aos aceites atuais de conversa/memória, grupos e voz, sem
+duplicar o parser/replay já adaptados. Apenas documentação: nenhum modelo,
+runtime, dependência, estado macro, percentual ou MB236 foi promovido; sem
+login, inferência, instalação, commit ou push nesta anotação.
+
+## Memória atribuída e diagnóstico de instruções — 2026-10-26
+
+Mesmo WIP F01/F02/F05, não nova frente. Auditoria confirmou query/histórico
+corretos no wire. A expressão legada "not facts" é ambígua entre registros do
+que foi dito e fatos externos; não há evidência de que seja causa única.
+Ablação fixa de seis chamadas, ordem B/C/C/B/B/C, aceitou baseline0/3 e
+candidata1/3: critério de promoção não atingido; candidata não aplicada ao legado.
+Probe separado de extração tipada A/N/S, três chamadas, retornou not_found nos
+três casos: falso negativo em A, controles N/S apropriados. Fontes íntegras,
+nenhum retry ou comprovação de memória útil nesses dois diagnósticos.
+
+Implementação estrutural por três agentes: shared contract/loop; schema/provider;
+síntese/projeção. Root configuração/CLI, guardas, avaliação e documentação.
+Novo grounded_recall=False host-only e --grounded-recall em colaboração:
+final exige recall separado (status/value/source_id/quote), com IDs derivados do
+escopo e fala USER literal validada; não é novo banco/seleção de memória.
+Core renderiza atribuição PT-BR, revalida antes/depois da guarda e recusa fonte
+assistant/trecho inventado. not_found expressa extração não identificada, não
+prova de ausência. Não comprova relevância, correções ou verdade externa.
+Schema fixo próprio, sem inferência extra; deadline/cotas/citações/grants seguem
+iguais. Legado intacto/default-off; nativo incompatível; nenhum fallback.
+Recall fica dentro do anexo generativo removido de Planning; projeção valida
+linha contada e a omite dos dados históricos do assistant.
+Root repetiu179testes unitários e243integrados, todos verdes; runner privado
+passou8testes roteirizados sem modelo, inclusive orçamento/fuga viaSystem/drift.
+Quick02 passou com983fontes sem drift; quick01 preservado, recusou falso positivo
+do detector no termo português em maiúsculas, corrigido só no texto documental.
+Ollama show confirmou ausência de SYSTEM persistido próprio; template de tools
+permite múltiplas propostas quando tools são fornecidas, não negação do histórico.
+Prova grounded-recall-qwen-20261025-01 parou em2chamadas/2HTTP enviados,
+3096/69tokens declarados: Qwen repetiu read-report-1 e a primeira fonte.
+Core recusou reused_call_id; final/recall não exercitados e controle0chamadas.
+Dois clones preparados antes; fontes executáveis/testes e seed original íntegros; nenhuma correção
+ou retry da saída. Não concluir que recall novo falhou semanticamente ou passou:
+o teste não chegou lá. Standard final aprovado:12852casos/12728passed/124skipped,
+zero falhas/erros,3223,065s JUnit;983fontes sem drift. Nenhuma mudança de código
+após o standard, somente este fechamento documental.
+Operador autorizou depois orçamento OAuth novo8chamadas/gpt-6.1-sol/mesma conta,
+refresh só expirada/stop-first/sem retry ou API paga. Sessão expirada confirmada,
+um refresh explícito preservou perfil/host/escopo e deixou sessão válida.
+oauth-grounded-recall-20261026-01 parou na1ªtentativa/1POST observado: catálogo e
+seleção concluíram, HTTP200 sem Content-Type/encodingidentity/TEchunked, recusado
+antes do SSE (unsupported_response_encoding/session_inference_failed).
+Zero inferências aceitas/leituras/recall/análise/reply novo; tarefa running,
+controle0chamadas,803fontes não documentais e seed original íntegros. Tokens/custo
+desconhecidos; sete chamadas não usadas não autorizam retry.12tentativas novas
+nesta continuidade:11locais+1OAuth, mais um refresh explícito que não é inferência.
+Memória útil permanece sem comprovação; não promover macro ou MB236. P0 seguinte:
+resolver a compatibilidade/transporte OAuth com evidência, ou escolher outro motor
+sob autorização própria; não repetir prompt/relaxar o parser para obter verde.
+Evidência no runbook native-tool-reuse-2026-10-25.md e real-oauth-acceptance.md.
+Sem OAuth/API paga/download/instalação/commit/push.
+
+## Compatibilidade estruturada com replay — continuidade 2026-10-25
+
+Mesmo WIP F01/F02/F05: conversa útil antes de ampliar frentes. Os três ensaios
+nativos anteriores permanecem reprovados e íntegros. Escolha desta continuidade:
+compor `structured_tool_output=True` com `hermes_context=True`, combinação já
+existente no provider, agora exposta por opt-in nos bindings/CLI de colaboração.
+Não é fallback automático nem novo provider; não muda Core, memória, grants,
+citações, síntese, schema por fase, deadline ou critérios do corpus.
+`--hermes-context` exige binding explícito; memória continua dependendo de
+`--include-agent-memory`; combinação com `--native-tool-calls` é recusada.
+Novo comparador structured_replay_experiment reaproveita ledger, leitura real,
+restart/export, snapshots e grader do runner existente. Candidata primeiro,
+baseline depois, até 24 tentativas e quatro por tarefa, stop-first global.
+Revisão confirmou que o histórico correto já havia chegado ao Qwen sem replay:
+o novo objeto experimental é sua apresentação como pares user/assistant, não
+provar novamente a entrega. Defaults continuam inalterados e nenhuma capacidade
+é promovida por essa exposição. Bateria integrada root:121passed/0falhas/erros/skips,
+92,579s; E2E público novo:3passed, incluindo histórico UTF-8/restart/controle,
+prosa recusada e citação não observada recusada. Gate quick passou.
+Prova structured-replay-qwen-20261025-01:3chamadas concluídas/HTTP enviados,
+2175/153tokens declarados; duas leituras e final canônica em61,313s no seed.
+Análise trouxe12/180 e duas citações corretas, mas omitiu label/layout solicitado.
+Grader original reprovou compact_analysis_layout, fresh_numeric_facts (dependente
+do parser de layout) e remembered_preference. Não há número factual errado
+demonstrado nessa resposta, nem recordação exercitada: seed reprovou e houve
+parada antes de memória, controle e baseline. Sem comparação ou promoção.
+391arquivos de runtime congelados sem drift. Standard final
+structured-replay-standard-20261025-01 aprovado:12652casos,12528passed/
+124skipped/0failed/0errors,2093,128s JUnit;976arquivos sem drift. Nenhuma
+mudança de código após esse gate; somente fechamento documental.
+Prova específica posterior structured-replay-seeded-followup-qwen-20261025-01
+reutilizou exclusivamente o seed real já aprovado; não usou o seed estrito
+reprovado acima. Mesma pergunta/critérios PT-BR do ensaio histórico, perfil
+structured+Hermes; clones independentes preparados antes da memória,8/4 máximo.
+Helper privado passou9testes simulados root;391fontes e7arquivos originais
+preservados.3chamadas completas/2973input+331output tokens declarados,2fontes
+atuais/citações e final/restart/export exatos. Marcador apareceu afirmado e logo
+negado como ausente no histórico. Root REJECT; controle não inferiu. Fatos13/170
+e correção da lacuna corretos neste ensaio, sem alegação de ganho causal.
+Total desta continuidade:6chamadas novas, sem regenerar seed ou reclassificar
+campanha antiga. Memória útil inequívoca segue reprovada; perfil permanece
+opt-in, sem promoção macro/MB236. Não repetir por prompt/relaxamento do grader.
+Sem OAuth/API paga/downloads/commit/push. Registro operacional no mesmo runbook
+docs/operations/native-tool-reuse-2026-10-25.md.
+
+## Reuso e ferramentas nativas — continuidade 2026-10-25
+
+Pedido: absorver implementações existentes com pesquisa atual além dos clones,
+por multiagentes. Mesmo WIP de conversa útil, defaults legados e Core preservados.
+Ownership: parser OpenMausBot/Apache2+proveniência; wire nativo/replay Hermes;
+E2E e runner comparativo; root provider/transporte/CLIs/documentação/gate.
+Parser/projeção transformam dados somente; native toolcalls voltam ao protocolo
+Core existente, sem executar no provider ou conceder grants. Novo modo opt-in
+separado nos dois componentes e CLIs; incompatível com schema/replay legados.
+Pesquisa primária considerou também LiteLLM/PydanticAI/Pi, sem importar frameworks
+inteiros, novas contas ou dependência central. Histórico canônico único.
+Operador autorizou chamadas Qwen locais sintéticas sem teto global, mantendo
+campanhas delimitadas/stop-first, sem warmup/retry/OAuth/API paga/download.
+Gate standard native-tools-standard-20261025-01 aprovado:12622casos,
+12498passed/124skipped/0failed/0errors,1598,508s. Freeze de972arquivos sem drift.
+Depois do gate, duas instruções foram explicitadas no system nativo: uma chamada
+por resposta/espera pelo resultado e final obrigatório em submit_analysis.
+Somente native_tool_format.py e seu teste mudaram no código;237testes afetados
+incluindo E2E roteirizado passaram, assim como gate quick fresco. Não apresentar
+o standard anterior como execução integral posterior aos ajustes textuais.
+Três campanhas reais privadas native-tools-qwen-20261025-01/02/03 preservadas:
+1+3+1=5tentativas/5HTTP enviados;2propostas aceitas.01e03 devolveram dois reads
+no mesmo turno, recusados inteiros;02 leu ambos separadamente mas finalizou em
+prosa, não submit_analysis. Todas pararam no seed; memória, controle e baseline
+não executados. Não existe comparação pareada ou ganho de qualidade comprovado.
+Prompts não resolveram robustez: próxima prioridade é compatibilidade explícita
+de cardinalidade/finalização por capacidade, não repetir até obter verde.
+Modo permanece experimental/default-off; nenhum estado macro/MB236 promovido.
+Não houve OAuth, API paga, download, instalação, commit ou push nesta rodada.
+Decisão, proveniência e limites: docs/operations/native-tool-reuse-2026-10-25.md.
+
+## Qwen, memória útil e provedores — 2026-10-25
+
+Pedido: concluir gate e corrigir formato/prazo Qwen, priorizando duas interações
+com ferramentas/memória; auditar OAuth/API e provedores com multiagentes.
+Gate anterior25-02 confirmado exit0:12253casos,12129passed/124skipped/
+0failed/0errors,2603,976s JUnit. Os25arquivos congelados continuam idênticos
+antes das mudanças desta nova rodada; fechamento anterior não homologa estas.
+Ownership: provider/opções de geração; schema de fase; auditoria provedores e
+runner privado; root transporte/CLI/integração/prova/documentação/gate.
+
+Achados: query/papel chegam intactos ao modelo; omissão do label já existe no
+raw, não é perda no Core. Ensaio PT-BR gastou~64s nas duas primeiras inferências
+e teve~56s restantes para finalizar, dentro do mesmo prazo120s. Não existe
+defeito de recall observado naquele checkpoint inicial: nenhuma campanha25havia chegado à segunda interação.
+Opções de geração antes ausentes no wire; perfil explícito verificado localmente
+com temperature/top_p/max_tokens host-only, defaultsNone preservando o legado.
+Schema final-only após fontes lidas é hint, não nova autorização de ferramentas.
+Nenhum aumento do prazo120s, repair, retry, fonte secreta ou resposta fabricada.
+Primeira campanha desta rodada semantic-memory-options-qwen-20261025-01:
+6tentativas HTTP/5concluídas; seed80,856611s passou Root/PT-BR12/180 e duas
+citações exatas, final/reply/restart/export conferidos. Segunda interação
+120,026029s timed_out no final, após entregar1par histórico e reler2fontes.
+Resposta histórica2701chars era boilerplate+aviso de anexo retido, não análise
+anterior. Isso é projeção de planejamento indevidamente reutilizada na conversa;
+recordação ainda não demonstrada. Controle/handoff não executados.33artefatos
+confirmados por auditoria read-only, capturas11hashes antes/depois iguais.
+
+Revisão cruzada reproduziu keyalias str-subclass que preservava fence Python
+mas serializava outro nome para max_tokens. Dois guards de tipo de chave corrigem
+isso;75testes passaram/0,776s, sem mudança no wire legítimo nem indício de uso
+desse mecanismo no piloto. Nova projeção conversacional foi implementada:
+após recibos canônicos, análise anterior literal bounded como dado não confiável,
+sem boilerplate/citações antigas; planejamento e memória canônica intactos.
+Essa correção passou57testes Core/55,958s, incluindo controle sem histórico,
+citação antiga recusada após leitura atual, contador adulterado e gramática
+ambígua. Leitura do seed real confirmou análise502chars+label75=577chars,
+contra2701chars da projeção anterior; final canônica3543chars não foi alterada.
+Integração root pós-correções:315passed/0failed/0errors/0skipped,106,023s;
+freeze02 tem34arquivos de código/configuração. Ensaio novo completo
+semantic-memory-projection-qwen-20261025-01 parou no seed:3tentativas/2concluídas,
+terceira timed_out;12digests antes/depois iguais. Não testou a projeção no segundo
+turno. Prova estrita separada strict-seed-options-qwen-20261025-01 concluiu
+3chamadas/2leituras, mas mantém as três reprovações originais de layout/label;
+fatos12/180 corretos e label ausente no raw. Sem rescore ou retry.
+Preparada prova direta de segunda interação/controle a partir do seed REAL
+anterior aceito, clonado RO, novos IDs de tarefa e orçamento novo8/4por tarefa.
+Essa prova semantic-memory-seeded-followup-qwen-20261025-01 concluiu3chamadas
+novas/2leituras em90,175974s(loop)/90,969s(helper), mas Root REJECT: raw nega
+o marcador que menciona, presente na query histórica, e afirma lacuna persistente
+apesar das quotes atuais trace gap fixed. Projeção577chars exata chegou em todos
+os3payloads; números13/170 corretos não bastam. Controle não executado. Seed7hashes,
+fontes13hashes e cópias canônicas intactos; só1nova task/reply/turn e46eventos.
+Memória útil segue não comprovada; não confundir presença de token com recall.
+
+Auditoria inicial de provedores, sem contas, em docs/operations/provider-options-2026-10-17.md.
+Depois operador autorizou NOVO orçamento OAuthaté6inferências/gpt-6.1-sol,
+mesma conta, refresh somente expirada, stopfirst auth/transporte, sem retry/API paga.
+Inspeção local encontrou1perfil/plan_scopeTrue/expiredTrue;1refresh autorizado
+passou, mesmo perfil/expiryFalse, zero inferências até esse checkpoint. Sem tokens
+em logs ou novo login. Prova privada cross-provider oauth-seeded-followup-20261025-01
+encerrou na primeira tentativa:1catálogo/1POST observado/0inferências aceitas.
+HTTP200/CTausente/header_parseclean/TEchunked/encodingidentity;
+unsupported_response_encoding vira session_inference_failed. Sem corpo SSE lido
+ou reparo. Novos eventos1request/0reads/0dispatch e fallback canônico; taskrunning/
+semreply. WrapperInjected e underlyingLive separados, troca Qwen→GPT explícita;
+23hashes/fonte7hashes/cópias canônicas preservados. Nenhuma segunda inferência,
+controle, novo refresh ou API paga; saldo5não reutilizado.
+
+Gate qwen-options-standard-20261025-01 interrompido após reproduzir falha no
+test_local_memory_control_flow.py[structured]: expectativa antiga UNION após
+cobertura completa, enquanto novo hint é FINAL-only. Nativo allowedkinds continua
+UNION. Corrigida apenas expectativa;29testes/zero falhas passaram. Log/RED retidos,
+sem JUnit global final ou aprovação daquele run. Nova execução integral
+qwen-options-standard-20261025-02 APROVADA:12387casos,12263passed/124skipped/
+0failed/0errors,1468,292s JUnit, exit0. Freeze04/35arquivos e conjunto conferidos
+depois do gate, sem drift, incluindo snapshot de prontidão atualizado.
+211testes de inventário/MCP passaram;29regressões da expectativa corrigida também.
+JUnit privado em jarvis-engineering-gate-1aec751f1205486aac2f100fee565cfd/pytest-results.xml.
+Gates não encerram qualidade: Qwen reprovado em estilo e recordação, OAuth
+bloqueado antes SSE, demais APIs ainda sem transporte operacional. Estudo propõe
+fixture/probe MIME de quarentena, não implementado e sem nova chamada autorizada.
+Não houve commit/push/download ou instalação.
+
+## Modelo e papel por agente — continuidade 2026-10-24/25
+
+Operador autorizou aplicar modelo/papel, comunicação entre agentes e priorizar
+conversa útil com ferramentas/memória, em frentes independentes por multiagentes.
+Ownership: Core/config scoped; Memory/handoff; shared contexto e runner de prova;
+root CLI/bindings/Hermes wire/documentação/integração/gate. Preservada rodada
+anterior dirty, sem commit/push/OAuth/download ou API paga.
+Registry privado model_ref→ModelToolLoopConfig, sem escolher provider por metadata;
+role/constraints/expecting como dados sem autoridade. Handoff recebe final exata
+do pai canônico, não observações herdadas. Memória opcional sameowner/group/agent,
+até3pares/4000chars; sessões por tarefa e replay sem nova inferência preservados.
+CLI acrescenta bindings/relatórios/egress opt-in e handoff explícito. Nenhum
+scheduler, Web groups, delegação LLM autônoma ou orçamento global de grupo.
+Verificação root integrada443passed/0falhas/0erros/0skips em421,206s; runner
+separado24passed/20,866s, ambos sobre o snapshot final do runtime.
+Primeiro standard interrompido pelo executor perto de53%, sem falha de teste
+registrada e sem JUnit final: não aprovado. Nenhum Python restante confirmado
+antes de reiniciar. Nova execução25via supervisor nativo one-shot oculto,
+sem depender da sessão do terminal: collaboration-model-standard-20261025-01.log
+e .result.json fora do checkout. Esse standard concluiu reprovado:
+12126passed/1failed/124skipped/0errors,3610,775s JUnit. A falha foi timeout2s na
+fixture de milhares de escritas de um byte, não corrupção UTF-8 comprovada.
+Reprodução isolada verde não apaga essa falha. Ajuste somente no teste positivo
+de framing: orçamento explícito8s; transporte e deadlines de produção intactos.
+Dois novos casos exigem timeout2s e conclusão8s para o mesmo frame lento válido.
+Arquivo completo18passed/15,479s; revisão independente sem bypass encontrado.
+Novo standard integral25-02 aprovado:12129passed/124skipped/0failed/0errors,
+2603,976s JUnit; exit0 e25hashes/conjunto preservados. Freeze25-01 contém25arquivos, incluindo a fixture corrigida,
+conjunto/hashes revalidados antes da execução. Frase rica de handoff com “what changed”
+reproduziu scope_denied por risk_marker=change; guard preservado e contraexemplo
+registrado. Prova usa formulação analítica aceita, não resolve conversa ampla.
+Campanha estrita collaboration-model-qwen-20261025-01 encerrada após3chamadas:
+Corecompleted/2leituras/final canônica exata, mas seed reprovado por formato e
+preferência omitida já no raw Ollama. Fatos12/180 corretos; check numérico do
+grader depende do layout. Memória/controle/handoff não executados; nenhum saldo
+reutilizado. Auditoria independente confirmou21artefatos e integridade do wire.
+Ensaio semântico separado PT-BR semantic-memory-qwen-20261025-01 encerrado
+Partial:3tentativas HTTP,2concluídas e terceira timed_out, ainda no seed. Core
+recusou publicação; nenhuma fase chegou à revisão Root, memória/controle/handoff
+não executados. Teto12não reutiliza saldo estrito; semretry/warmup/OAuth/API paga.
+Não reclassifica a campanha estrita nem comprova memória útil com Qwen real.
+Auditoria read-only confirmou16artefatos sem drift e deadline_exceeded após
+120,044s. Tarefa continua running/incerta, sem resposta de agente no grupo;
+Core guardou fallback canônico sem análise de modelo, não uma final útil.
+Evidência/limites:
+docs/operations/persistent-agents-and-groups.md. MB236 independente/blocked.
+
+## Agentes persistentes e grupos — 2026-10-24
+
+Operador autorizou documentar e iniciar implementação de agentes persistentes,
+grupos e comunicação, com multiagentes e avanço de pendências independentes.
+WIP integrado replanejado para F01/F02/F05/F06; MB236 segue independente/blocked.
+Plano: docs/implementation/persistent-agents-and-groups-plan-2026-10-24.md.
+Ownership: persistência collaboration no MemoryService, fachada/wiring Core,
+orientação de intenção/formato no loop e root CLI/documentação/integração.
+
+Primeiro slice implementado/verificado localmente: perfis, grupos privados do operador, mensagens
+com autoria, grants explícitos entre agentes e delegações limitadas, claim único,
+cancelamento e resposta obtida exclusivamente de handle_input/síntese canônica.
+Tabelas aditivas no memory.db existente; backend SQLite apenas, sem fallback.
+Histórico não concede ferramentas e perfil/model_ref são metadados nesta fase.
+Não há ainda agentes LLM personalizados, grupos Web, scheduler, convites ou
+autenticação multiusuário. CLI local é opt-in com conteúdo omitido por padrão.
+Verificação root integrada:312passed/0failed/0errors/0skipped/209,005s JUnit;
+store62,Core20, orientação de intenção13novos/260regressões. Correções testadas:
+epoch monotônico contra pausa/retoma/revoke/regrant; namespace reply- reservado;
+replay exige task/request/final/autoria idênticos aos registros canônicos.
+Ruff/diffcheck passaram; standard12005passed/124skipped/0failed/0errors,
+1911,149s JUnit;13hashes/conjunto iguais ao freeze depois do gate.
+Nenhuma promoção. Após gate, campanha sintética Qwen independente encerrada:
+6tentativas/3por braço, ambos Corecompleted/2fontes/final canônica persistida,
+mas ambos seed reprovados por layout/preferência; memória/controle não executados.
+Números12itens/180ms corretos; falha numérica do grader depende do layout.
+Análise idêntica nos dois braços, sem label solicitado; nenhuma melhora útil
+demonstrada. Auditoria independente confirmou finais/citações/contagem e17hashes.
+Campanha conversation-intent-qwen-20261024-01, teto24/stopfirst por braço,
+semretry/warmup/OAuth/API paga; não testa perfis/grupos LLM. Runbook contém
+tempos/uso/limitações. Sem instalação OpenBot, login, OAuth, commit ou push.
+
+## Publicação solicitada — 2026-10-20
+
+Operador autorizou commit e push de todas as54alterações pendentes para
+codex/publish-canonical-history-continuation-2026-10-18, sem merge para main.
+Escopo: experimento Hermes, integração REA, protocolo estruturado/diagnósticos
+locais, correções do gate, estudos e documentação das rodadas pendentes.
+Conferência pré-commit confirmou37arquivos de código/configuração/licença
+idênticos ao freeze03 do standard aprovado:11904passed/124skipped/0falhas/errors.
+Artefatos privados, stores, modelos, credenciais e gravações permanecem fora
+do commit. Publicação não promove a candidata ou comprova memória: o piloto
+real encerrou no seed reprovado, conforme o registro da rodada abaixo.
+
+## Experimento Hermes e gate portátil — 2026-10-20
+
+Operador autorizou experimento concreto, comparação com baseline e resolução do
+gate, com multiagentes. WIP integrado atual replanejado para F01/F02/F03/T02;
+MB236 continua independente/blocked. Três frentes disjuntas: replay/proveniência
+Hermes, runner/grader/E2E e portabilidade do gate; root integra provider/CLI,
+executor local reproduzível e campanhas. Trabalho pendente anterior preservado.
+
+Fatia real Hermes pin0b8dee00: composição/substituição de contexto e wire copy,
+não loop completo, native tool calling ou dispatcher. Novo --hermes-context
+default-off, schema de fase pelo JSON original, mesmo Core/prazos/citações e
+memória canônica; sem store, dependência central ou reparo/retry novos. MIT
+preservado e incluído em package-data; wheel offline não validado por ausência
+de setuptools.build_meta após corrigir o TEMP do build; nada instalado.
+
+Comparador/executor local usa corpus9024e8fb e duas configurações, seed/memória/
+controle, snapshots iguais e readback/export exatos. Teto24tentativas,4por turno,
+120s; cada braço para na primeira falha, outro braço não é retry. Default
+preflight é inerte; execução exige flags explícitas. Modelos/contas não são
+descobertos/iniciados. Ordem fixa/defaults de geração e residência não controlados;
+não permite alegar ganho causal/superioridade geral. Recusa proibida fica em
+teste scripted separado. Revisões corrigiram falsos positivos do grader antes
+de qualquer inferência real.
+
+Primeiro ajuste do gate introduziu regressão ao colocar temporários no workspace:
+runtime privado corretamente recusou ROOT. Standard interrompido, não aprovado;
+29testes inalterados de canonical mission/conta passaram fora do repositório.
+Correção passou28testes, incluindo runtime canônico original; usa raiz UUID no
+TEMP do sistema fora de ROOT, com pai
+privado explícito opcional. Mantém checks, TEMP/TMP/TMPDIR por subprocesso sem
+exclusão preexistente/globalenv, recusa PYTEST_ADDOPTS herdado e JUnit fora do
+basetemp. Permissão de sockets do executor é separada, sem bypass no código.
+Standard02 concluiu reprovado:11901passed/2failed/124skipped/0errors,2115,180s.
+As duas falhas de mojibake são causadas pelo prefixo .tmp_ no run-root, que faz
+o scanner ignorar ancestrais das fixtures. Nome corrigido para
+jarvis-engineering-gate-UUID;29testes verdes/23,99s incluem os dois casos
+originais e missão canônica. Scanners/exclusões intactos. Freeze03 mudou somente
+gate e testes do gate; standard03 aprovado:11904passed/124skipped/0failed/
+0errors,2052,195s JUnit.37hashes e conjunto de arquivos iguais a freeze03 após
+o gate. Campanha real Qwen encerrada em diretório novo:6tentativas/3por braço,
+sem retry/warmup/OAuth/API paga. Ambos Corecompleted/2observações, final canônica
+exata em restart/export, mas ambos seed reprovados por formato/preferência.
+Fatos12itens/180ms corretos na revisão humana; check numérico depende do layout.
+Baseline declarou preferência indisponível; candidata omitiu label. Memória e
+controle não executados conforme stopfirst, nenhum snapshot criado. Tempos
+73,172s/46,281s não permitem ganho causal por ordem/cache/defaults não controlados.
+Candidata permanece default-off; nenhuma promoção de qualidade.
+Runbook:
+docs/operations/hermes-context-comparison-2026-10-20.md. Nenhum commit/push/merge.
+
+Verificação integrada root:670passed/149,81s e211inventário/contratos/48,12s,
+zero falhas.37arquivos de código/configuração/licença/proveniência congelados
+por hash para o primeiro standard interrompido; correção congelada em freeze02,
+segundo standard concluído com duas falhas descritas acima.
+Gate global aprovado acima. Experimento encerrado com resultado parcial; WIP
+de conversa/memória segue aberto. Próximo recorte: investigar tensão entre
+query/intenção/formato e autoridade no prompt nativo (causa não isolada), além
+da síntese visível com prefácio interno2637chars. Só depois novo aceite seed e
+campanha independente de memória/controle. Detalhes e limites no runbook.
+Auditoria read-only confirmou contagens, final SQLite e17artefatos sem alteração.
+Quick pós-campanha aprovado;37hashes/conjunto iguais a freeze03, diffcheck limpo.
+Nenhuma alteração Python/JSON/TOML após standard; mudanças finais só documentais.
+
+## Direção de composição tecnológica — 2026-10-20
+
+Operador pediu que absorver o melhor de projetos existentes deixe de ser apenas
+conversa e vire norte, prática e evidência, com avaliação crítica da estratégia.
+Visão explicitada no Documento-Mestre §3.1; estratégia existente
+docs/architecture/technology-absorption-order.md revisada, sem documento de visão
+paralelo. Reuso/adaptação de código passam a ser opções reais antes de reescrita;
+não há escada obrigatória de padrões primeiro ou inferioridade automática de
+problemas de produto. AGENTS/README/mapa mestre/fila única apontam a direção.
+
+Recomendação: composição seletiva guiada por tarefa, uma base por responsabilidade
+e melhoria medida no conjunto. Não promessa de superar todos, nem vários agentes
+como cérebros concorrentes; Core/memória/governança/síntese seguem soberanos.
+Código atual pode ser substituído com evidência; custo já investido não o protege.
+Alternativas, custo de manutenção, pin/licença, comparação e rollback registrados.
+
+Próximo recorte planejado: fatia de loop Hermes reaproveitada/default-off contra
+baseline, com duas fontes, memória corrigida/restart/controle e recusa pre-I/O.
+Ainda sem pin/extração/instalação/execução ou ganho comprovado; não novo MB ready.
+WIP1 preservado; replanejar/fechar atual antes de ativar seguinte. MB236 e estados
+macro intactos. Esta rodada altera somente documentos/instruções; sem inferência,
+credenciais, runtime novo ou publicação. Quick (encoding/guardrails/Ruff) passou;
+23 links locais em7documentos existem; diff --check passou. Standard tentou a
+suíte, encontrou erros de setup e foi interrompido, não aprovado. Reprodução
+isolada do primeiro caso falhou ao criar diretório numerado no TEMP do sandbox;
+o mesmo teste passou com basetemp único no workspace (1passed/aviso de cache).
+Não atribuir todos os erros do gate a essa causa sem reexecução integral.
+11 testes focados de guardrails/gate/absorção passaram; nenhuma nova inferência.
+Hashes dos arquivos Python/JSON pendentes permanecem iguais aos do início.
+Não confundir essa verificação parcial com o standard11712/124skips histórico
+registrado abaixo; o gate global novo permanece não concluído.
+
+## Qwen, memoria e estudo ai-memory - continuidade 2026-10-20
+
+Opt-in structured_tool_output/--structured-tool-output implementado: tres schemas
+fixos por fase; quando Core recomenda read_unread_report, mixed vira read-only.
+Default-off e Core/parser/governanca/memoria/sintese/limites permanecem intactos.
+Hint nao garante recurso novo nem cobertura; backend pode ignora-lo sem novo
+guard nativo. Testes cobrem esse contraste, fences e tres CLIs/restart/controle.
+REDs antes dos fixes;376 focados/146,20s e standard Windows11712 passed/
+124 skipped/zero falhas/errors,11836 coletados/2527,353s pytest.20 hashes Python
+e inventario permaneceram identicos durante gate. Docker daemon indisponivel,
+sem reset/build; testes foreground conforme autorizacao anterior.
+Depois da sincronizacao documental: quick e256 testes inventario/MCP/guardrails
+aprovados/52,72s. Sem edits Python posteriores ao standard.
+
+User ampliou autorizacao Qwenlocal/sinteticos sem teto global; ensaios ficaram
+limitados voluntariamente10cada, sem warmup/retry/repair/OAuth/API paga ou prazo
+maior. Total5ensaios/14tentativas/12respostas completas. Evolucao: final prematura,
+comparacao incompleta, depois duas fontes lidas mas finaltimeout. Ultimo ensaio
+com residencia declarada via GET fechou1comparacao util/2fontes/3calls e final
+3719chars exata. Segundo turno transportou1par canonico, leu duas revisoes,
+mas final expirou no prazo120s: nenhum aceite de memoria; controle nao rodou.
+Todos pararam na primeira falha e preservaram bancos/logs, sem saldos reutilizados.
+Causa da latencia98s nao isolada. Nenhuma inferencia nova em curso.
+Runbook: docs/operations/structured-local-conversation-2026-10-20.md.
+
+Pedido aditivo ai-memory analisado por tres agentes (arquitetura, seguranca/evals
+e fit local), root revisou fontes primarias. Pin5519b89c/v3.1.2. Recomendacao:
+FTS/RRF/context packing e handoffs, via projecao derivada/reidratacao canonica;
+nao importar wiki como autoridade, hooks/backfill ou autoapproval. Estudo estatico,
+sem clone/install/execucao/integracao/conta. Detalhes e experimentos propostos:
+docs/implementation/ai-memory-assessment-2026-10-20.md.
+
+MB236/estados macro preservados; conversa ampla e memoria real continuam abertas.
+Sem commit/push/merge. Registros abaixo sao historicos, nao o estado atual.
+
+## Conversa com memoria e confiabilidade do gate - continuidade 2026-10-20
+
+Tres agentes independentes: testes do gate, diagnostico/conversa e viabilidade
+Harness2; root revisa e executa. Os dois mecanismos de falha dos testes foram
+reproduzidos deterministicamente: join20 recusa trabalho valido dentro do ticket
+120; expiracao pre-Core faz teste de binding nao atingir a adulteracao. Correcao
+somente nos testes: espera pelo contrato publico, cleanup finally e clock local
+isolado no teste de binding com mutator atingido.145 testes servico/MCP passaram;
+nao e prova da branch exata do gate historico. Producao/deadlines/guards intactos.
+CLI local agora oferece --include-phase-diagnostics default-off: ate28 metadados
+allowlisted sem conteudo ou persistencia.132 testes de conversa/diagnostico
+passaram, incluindo HTTP/SQLite/restart reais, segundo turno contextual e controle
+sem historia, com9respostas scripted. Nao e prova de qualidade de modelo real.
+Regressao CLI adicional42 passed/100,68s. Primeiro novo standard interrompido
+apos falhas MCP: update documental do root excedeu8 itens/lista no inventario.
+RED do loader confirmou; inventario consolidado sem ampliar limite/schema,
+snapshot MCP21706/24576bytes e200 testes inventario/MCP aprovados/137,06s.
+Segundo standard integral concluido:11591 passed/124 skipped, zero falhas/errors,
+11715 coletados/2075,648s de pytest; encoding/docs/Ruff aprovados.17 hashes
+Python e inventario congelados permaneceram identicos. Primeiro gate interrompido
+nao foi contado como aprovado. Skips nao promovem plataforma/capability.
+NOVO piloto Qwen max9 executado uma unica vez apos standard:1 tentativa/1 resposta
+concluida/primeiro byte24140ms,414 input/30 output tokens. Transporte/EOF/parser
+aceitos, mas Core recusou invalid_model_message antes de ferramentas; zero
+reads/analise aceita. SQLite confirmou codigo em finished/synthesized; runner
+mostrou diagnostic_code_withheld por allowlist incompleta, nao causa da recusa.
+Mensagem interna incompativel comprovada, variante textual desconhecida sem raw.
+Final nativa2635chars conferida exatamente em SQLite/export/restart. Parada
+imediata na primeira falha, sem warm-up/retry/OAuth/API paga;8nao usadas, sem
+autoridade de reuso. Segundo turno/controle nao executados: memoria real pendente.
+REA MCP vivo6.7.0 detecta Ghidra12.1.4/Java21 disponivel, sem alvo aberto;
+IDAFree9.4/plugin presentes, provider not_configured. Nenhum binario analisado,
+config global alterada ou listener iniciado. Servidor tem build_commit null;
+nao equivale a bind criptografico ao pin do experimento REA anterior.
+Harness2 pode encaixar pelo comparador/Evolution existentes; adapter do framework
+externo nao implementado nem executado. Estudo atualizado com APIs e limites.
+Runbook: docs/operations/conversation-gate-reliability-2026-10-20.md.
+Inventario final21768/24576bytes, listas<=8/textos<=390, estados macro nao
+promovidos. Quick aprovado e200 testes frescos inventario/MCP/guardrails passaram
+em120,469s apos sincronizacao;17 hashes Python ainda sem drift. Revisao readonly
+independente sem weakening acionavel. Thread cleanup nao e hard-kill/SLA.
+Sem OAuth/API paga/commit/push/merge. MB236 e estados macro preservados.
+Registros abaixo sao historicos e nao substituem o standard/piloto desta continuidade.
+
+## REA, diagnostico de inferencia e OpenMausBot - 2026-10-20
+
+Pedido novo: continuar frentes independentes e absorver REA com multiagentes.
+Tres workers disjuntos (projecao REA, ponte/Core, fases locais); root integra,
+revisa, executa processos/testes e sincroniza estado. Importador opt-in
+apps.jarvis_rea implementado: Evidence JS estatico bounded -> projecao somente
+contagens/coverage -> source-review -> Core/governanca/final/memoria canonica.
+Nao executa REA e nao autentica origem/RFC8785: authority none, semantic false,
+rea_call_governed_by_core false. API/defaults Core/MCP permanecem intactos.
+Fases locais default-off instrumentam transporte/parser sem conteudo; EOF,
+deadline/cancel/config binding e fences de callback preservados. RED antes de
+implementar;257 testes REA/source-review e327 de inferencia/HTTP passaram.
+Standard novo terminou com exit1/11689 testes coletados/duas falhas: espera
+join(20) do worker nativo de analise e ausencia da excecao esperada no teste de
+binding MCP. Os dois arquivos, repetidos sem mudancas, passaram:66 testes/246,14s.
+Causa global nao comprovada; inspecao nao mostrou bypass do guard MCP nem
+participacao do novo transporte no caso nativo. Nao houve novo standard verde;
+WIP continua in_progress, sem aceite de fechamento.12 hashes Python preservados.
+
+Fork REA pin00a055be/6.7.0 obtido em artefatos privados, nao vendorizado. Node25
+global incompativel e addon Windows ausente. Docker Desktop iniciado sem reset;
+daemon29.8.1 respondeu. Dois builds isolados falharam antes da compilacao:
+Debian HTTP80 e HTTPS443 recusaram conexao; certificados nao foram relaxados.
+Alternativa offline funcionou: 549 dependencias publicas exatas em cache isolado,
+sem contas/install scripts, Node 24.19.0 e compile do fork em Docker sem rede.
+Duas analises REA reais de dois JS sinteticos geraram Evidence 56.187 bytes,
+9 nos/8 arestas/zero parse failures, sem executar o alvo e com cleanup.
+Importacao/Core/SQLite/restart da segunda: uma final de 1717 caracteres/3 eventos,
+defer_for_validation/quoted_for_review, sem forcar ALLOW. Oraculos privados
+iniciais supunham ALLOW/imports e falharam; readback concluiu sem terceira
+analise/modelo. Importacao nao e dispatch governado/utilidade homologada.
+Imagem/cache/source archive retidos fora do repo; nenhuma config global.
+
+OpenMausBot SHA1db45cab avaliado estaticamente: referencia util para tarefas,
+eventos/replay, refs/takeover e motores; nao importar cerebro/contas/defaults
+permissivos/enterprise. Estudo em docs/implementation/openmausbot-assessment-2026-10-20.md.
+Runbook: docs/operations/rea-static-evidence-and-local-phase-timing.md.
+Harness2 pin1cfe254e analisado: laboratorio para Evolution/OperatorLearningLoop,
+nao motor; contrastes/experiencias, sem sandboxoff/redeampla/selecao sembaseline.
+Estudo: docs/implementation/harness2-assessment-2026-10-20.md.
+Proximos aceites: utilidade e dispatch REA governado, depois outras familias;
+prova de memoria/modelo exige campanha nova, sem reutilizar saldos interrompidos.
+MB236 e qualidade de voz seguem abertos. Zero modelo/OAuth/API paga/commit/push/
+merge nesta rodada. PR#3 anterior OPEN/head71ecd0f/CIaprovado quando consultado.
+
+## Preparacao da publicacao solicitada - memoria e continuacao - 2026-10-18
+
+Operador autorizou subir as pendencias ao GitHub. Conjunto:31 arquivos;
+18 Python inicialmente conferidos contra snapshot posterior ao standard, sem
+divergencias. Staging revelou duas linhas extras no EOF de testes novos:
+normalizadas em test_mission_routing_core e test_tool_loop_continuation_guidance,
+AST identica confirmada e bateria fresca24passed/21,89s. Runtime nao alterado.
+Destino: codex/publish-canonical-history-continuation-2026-10-18 em vthamada/jarvis,
+com PR para main; merge nao solicitado. Base local/remota ae454a0 confirmada.
+Sem credenciais, audios, pesos, bancos, logs ou XML de teste no conjunto.
+Standard anterior a essa normalizacao:11421 passed/124 skipped/zero falhas/errors;
+quick de publicacao aprovado. A checagem
+de publicacao nao repete inferencias. Memoria real Qwen e MB236 seguem pendentes;
+nenhuma promocao de capability por publicar codigo. Estado efetivo de envio/CI
+deve ser conferido no remoto/PR; as notas seguintes precedem esta publicacao.
+
+## Continuidade/finalizacao do loop e memoria no segundo turno - 2026-10-18
+
+Novo pedido autorizado, mesmo WIP1. Runtime novo somente em shared/model_tool_loop:
+guidance host-derived de budget/observacoes/IDs e sugestao de finalizacao, sem
+novos grants/enforcement ou repair. Memoria opt-in anterior preservada; instrucao
+explicita permite preferencia conversacional, nunca autoridade. Tres agentes:
+testes de guidance, segundo turno e revisao readonly; root runtime/integracao/
+workloads/prova/docs. RED KeyError continuation;157unit/75Core/175CLI-HTTP passaram,
+selecoes sobrepostas; Ruff/diffcheck passaram. Standard desta continuidade exit0:
+11421 passed/124 skipped/zero falhas/errors,11545 casos,2212,79s.
+Operador autorizou NOVO piloto local max9 Qwen/sinteticos, sem retry/OAuth/pago;
+duas chamadas anteriores nao usadas continuam intactas. Piloto parou no primeiro
+turno:4tentativas/3concluidas/3reads, quarta timeout;1final nativa2635/39eventos.
+Primeira inferencia levou~94,46s, quarta tinha~9,42s no budget total120s; causa
+do custo nao isolada. Sem segundo turno/snapshot/controle/retry;5novas nao usadas.
+Modelo descarregado/pesos mantidos. Complemento offline por fase: READ so antes
+de observacao, FINAL primeiro apos evidencia, somenteFINAL sem saldo; nao
+sugerir ID de leitura ao sugerir finalizar. RED3schemas+1ID,160unit passaram
+antes do ultimo ajuste; bateria final171passed e standard aprovados, sem prova
+real da versao final. Uso de memoria real ainda nao demonstrado. Proximo passo:
+medir fases do transporte sem inferencias e planejar nova prova contabilizada;
+nao reusar saldo interrompido. XML gerado com nome relativo incorreto foi
+validado/movido para artefatos, sem mudar resultado. Runbook:
+docs/operations/tool-loop-continuation-and-memory-2026-10-18.md.
+Sem commit/push; registros seguintes sao historicos.
+
+## Conversa com memoria/ferramentas e prova gpt-6.1-sol - 2026-10-18
+
+Continuidade do WIP1 autorizado: workers memoria/avaliacao/review; root
+CLI/integracao/prova/testes/docs. Historico canonico opt-in nas duas CLIs:
+mesmo sujeito/sessao,6fontes/3pares/4000chars, sem anexos e screening sensivel
+antes projecao, events/binding/fences. Fontes das missoes usam seam reviewed,
+nao content de intent;512bundle/2048brief, envelopegrader ainda aberto.
+128focados e389regressao passaram, inclusive CLI/subprocess/HTTP/SQLite/restart;
+8falhas HTTP no ambiente restrito nao se repetiram com permissao de sockets,
+sem mudar codigo/testes. Standard Windows concluido exit0:11390 passed,
+124 skipped/zero falhas/errors;14 hashes Python preservados durante o gate.
+Autorizacao: mesma conta gpt-6.1-sol/ate6 chamadas sinteticas/refresh so expirado.
+Um refresh concluiu mesmo vinculo; uma inferencia falhou HTTP200/Content-Type
+ausente/TEchunked. Zero concluidas/tools/segundo turno/retry/fallback; final
+nativa2635/25eventos/readback confirmado. MB236 blocked; nao e conversa util
+homologada/Webtools.
+Download e piloto local separados foram autorizados: qwen3:4b-instruct instalado
+no Ollama,2497293803 bytes. Apos o gate,4 inferencias concluidas/3 leituras
+governadas (documentacao/observabilidade/documentacao); quarta proposta recusada
+reused_call_id. Sem analise aceita/segundo turno/retry;2 chamadas nao usadas.
+Readback local:1final nativa2635/40eventos, export exato. Modelo descarregado,
+pesos mantidos; nao mudou preferencia gpt-6.1-sol ou habilitou Web. Proximo slice:
+investigar instrucoes de continuacao/budget/finalizacao, sem relaxar guardas;
+hipotese, nao causa comprovada. Sem commit/push nesta continuidade.
+Runbook: docs/operations/canonical-history-conversation-pilot-2026-10-18.md.
+PR#2 anterior integrado squash ae454a0 apos CI Linux11224/195skips aprovado;
+main sincronizada antes deste novo trabalho. Notas abaixo historicas.
+
 ## PR#2: revisao SQLite e telemetria - 2026-10-18
 
 CI do head021e10e aprovado:11213 passed/195 skipped/zero falhas, run39163449556.

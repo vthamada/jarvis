@@ -23,8 +23,26 @@ ASSET_ROOT = Path(__file__).resolve().parent.parent / "jarvis_web"
 ASSETS = {
     "/": ("live-index.html", "text/html; charset=utf-8"),
     "/live-app.mjs": ("live-app.mjs", "text/javascript; charset=utf-8"),
+    "/live-schema.mjs": ("live-schema.mjs", "text/javascript; charset=utf-8"),
+    "/live-agent-profiles.mjs": ("live-agent-profiles.mjs", "text/javascript; charset=utf-8"),
+    "/live-group-chat.mjs": ("live-group-chat.mjs", "text/javascript; charset=utf-8"),
+    "/live-window-review.mjs": ("live-window-review.mjs", "text/javascript; charset=utf-8"),
+    "/live-window-focus.mjs": ("live-window-focus.mjs", "text/javascript; charset=utf-8"),
+    "/live-window-voice.mjs": ("live-window-voice.mjs", "text/javascript; charset=utf-8"),
+    "/live-chat-view.mjs": ("live-chat-view.mjs", "text/javascript; charset=utf-8"),
+    "/live-chat-presence.mjs": ("live-chat-presence.mjs", "text/javascript; charset=utf-8"),
+    "/live-conversation-history.mjs": (
+        "live-conversation-history.mjs", "text/javascript; charset=utf-8"
+    ),
     "/live-controller.mjs": ("live-controller.mjs", "text/javascript; charset=utf-8"),
+    '/live-conversation-projection.mjs': (
+        'live-conversation-projection.mjs', 'text/javascript; charset=utf-8'),
+    '/live-dialogue-projection.mjs': (
+        'live-dialogue-projection.mjs', 'text/javascript; charset=utf-8'),
+    '/live-dialogue-tools-projection.mjs': (
+        'live-dialogue-tools-projection.mjs', 'text/javascript; charset=utf-8'),
     "/live-job-activity.mjs": ("live-job-activity.mjs", "text/javascript; charset=utf-8"),
+    "/live-browser-missions.mjs": ("live-browser-missions.mjs", "text/javascript; charset=utf-8"),
     "/live-generative-projection.mjs": (
         "live-generative-projection.mjs", "text/javascript; charset=utf-8"
     ),
@@ -32,6 +50,7 @@ ASSETS = {
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/particle-sphere.mjs": ("particle-sphere.mjs", "text/javascript; charset=utf-8"),
     "/cinematic.css": ("cinematic.css", "text/css; charset=utf-8"),
+    "/app-shell.css": ("app-shell.css", "text/css; charset=utf-8"),
     "/live-presence.mjs": ("live-presence.mjs", "text/javascript; charset=utf-8"),
     "/local-voice-playback.mjs": ("local-voice-playback.mjs", "text/javascript; charset=utf-8"),
     "/microphone-capture.mjs": ("microphone-capture.mjs", "text/javascript; charset=utf-8"),
@@ -49,6 +68,28 @@ COOKIE_NAME = "jarvis_local_session"
 MAX_REQUEST_THREADS = 8
 REQUEST_READ_SECONDS = 5.0
 _TOKEN = re.compile(r"[0-9a-f]{64}\Z", re.ASCII)
+_AGENT_ACTION = re.compile(r"/api/agents/(agent-[0-9a-f]{32})/(status|conversations)\Z",
+                           re.ASCII)
+_GROUP_CHAT = re.compile(r"/api/groups/(group-[0-9a-f]{32})/chat"
+                         r"(?:/before/([1-9][0-9]{0,19}))?\Z", re.ASCII)
+_GROUP_INTERRUPTIONS = re.compile(r"/api/groups/(group-[0-9a-f]{32})/interruptions"
+                                  r"(?:/before/([1-9][0-9]{0,19}))?\Z", re.ASCII)
+_GROUP_SEND = re.compile(r"/api/groups/(group-[0-9a-f]{32})/messages\Z", re.ASCII)
+_GROUP_RESUME = re.compile(r"/api/groups/(group-[0-9a-f]{32})/runs/"
+                           r"(group-run-[0-9a-f]{32})/resume\Z", re.ASCII)
+_GROUP_RUN = re.compile(r"/api/group-runs/(group-run-[0-9a-f]{32})(/cancel)?\Z", re.ASCII)
+_HISTORY_LIST = re.compile(r"/api/conversations(?:/page/([1-9][0-9]{0,19}))?\Z", re.ASCII)
+_HISTORY_PREVIEWS = re.compile(
+    r"/api/conversations/previews(?:/page/([1-9][0-9]{0,19}))?\Z", re.ASCII,
+)
+_HISTORY_SELECT = re.compile(r"/api/conversations/(conversation-[0-9a-f]{32})/select\Z", re.ASCII)
+_CONVERSATION_HEADER = re.compile(r"conversation-[0-9a-f]{32}\Z", re.ASCII)
+_HISTORY_TURNS = re.compile(
+    r"/api/conversations/(conversation-[0-9a-f]{32})/turns(?:/before/([1-9][0-9]{0,19}))?\Z",
+    re.ASCII,
+)
+_RESULT_CANCEL = re.compile(r"/api/results/(web-request-[0-9a-f]{32})/cancel\Z", re.ASCII)
+_RESULT_EVENTS = re.compile(r"/api/results/(web-request-[0-9a-f]{32})/events\Z", re.ASCII)
 _ERROR_STATUS = {
     "auth_unavailable": 503,
     "pairing_unavailable": 403,
@@ -61,6 +102,23 @@ _ERROR_STATUS = {
     "analysis_ticket_refused": 403,
     "analysis_closed": 503,
     "generative_unavailable": 409,
+    "conversation_unavailable": 409,
+    "conversation_history_disabled": 409,
+    "conversation_history_refused": 403,
+    "conversation_history_unavailable": 503,
+    "agent_profiles_refused": 403,
+    "agent_profiles_unavailable": 503,
+    "agent_profiles_disabled": 409,
+    "agent_destination_unavailable": 409,
+    "group_chat_invalid": 400,
+    "group_chat_refused": 403,
+    "group_chat_disabled": 409,
+    "group_chat_unavailable": 503,
+    "group_profile_unavailable": 409,
+    "group_author_evidence_unavailable": 409,
+    "group_chat_budget_exhausted": 409,
+    "group_chat_cancelled": 409,
+    "group_chat_timed_out": 504,
     "job_activity_disabled": 409,
     "job_activity_unavailable": 503,
     "voice_disabled": 409,
@@ -88,7 +146,8 @@ class LocalWebServer(ThreadingHTTPServer):
     request_queue_size = MAX_REQUEST_THREADS
 
     def __init__(self, service: object, port: int, auth: LocalAuth, job_activity_profile=None,
-                 voice_profile=None, voice_service=None):
+                 voice_profile=None, voice_service=None, browser_panel=None):
+        self.browser_panel = browser_panel
         if job_activity_profile is not None:
             from .job_activity_profile import JobActivityProfile
 
@@ -322,7 +381,8 @@ class LocalWebHandler(BaseHTTPRequestHandler):
         if not post and self.headers.get("Content-Length") not in {None, "0"}:
             raise LocalWebRejected("request_invalid")
 
-    def _body(self, keys: set[str]) -> dict[str, object]:
+    def _body(self, keys: set[str], *, allow_coverage=False,
+              optional: tuple[str, ...] = ()) -> dict[str, object]:
         if self.headers.get("Content-Type") not in {
             "application/json",
             "application/json; charset=utf-8",
@@ -345,10 +405,66 @@ class LocalWebHandler(BaseHTTPRequestHandler):
             )
         except (ValueError, UnicodeError, RecursionError):
             raise LocalWebRejected("request_invalid") from None
-        if type(value) is not dict or set(value) != keys:
+        if type(value) is not dict:
+            raise LocalWebRejected("request_invalid")
+        if allow_coverage and "coverage" in value:
+            if (value["coverage"] != "all_authorized"
+                    or getattr(self.server.analysis_service, "adaptive_dialogue_enabled", False)
+                    is not True):
+                raise LocalWebRejected("request_invalid")
+            keys = keys | {"coverage"}
+        if set(value).difference(optional) != keys:
             raise LocalWebRejected("request_invalid")
         self._deadline.cancel()
         return value
+
+    def _group_send_body(self):
+        body = self._body({"content", "recipient_ids", "consent", "parent_message_id",
+                           "delegation_consent"},
+                          optional=("review_key", "return_review", "send_key", "staged",
+                                    "author_evidence_consent"),
+                          allow_coverage=True)
+        if "author_evidence_consent" in body and (
+            body["author_evidence_consent"] is not True or body.get("return_review") is not True
+        ):
+            raise LocalWebRejected("request_invalid")
+        if "staged" in body and (
+            body["staged"] is not True or "coverage" in body or "send_key" not in body
+            or getattr(self.server.analysis_service, "adaptive_groups_enabled", False) is not True
+            or type(body["recipient_ids"]) is not list or len(body["recipient_ids"]) not in (2, 3)
+        ):
+            raise LocalWebRejected("request_invalid")
+        if "coverage" in body and (
+            getattr(self.server.analysis_service, "adaptive_groups_enabled", False) is not True
+            or "send_key" not in body or type(body["recipient_ids"]) is not list
+            or len(body["recipient_ids"]) != 1
+        ):
+            raise LocalWebRejected("request_invalid")
+        if "send_key" in body:
+            key = body["send_key"]
+            if (type(key) is not str or not re.fullmatch(r"[0-9a-f]{32}", key)
+                    or "review_key" in body or "return_review" in body
+                    or body["parent_message_id"] is not None
+                    or body["consent"] is not True or body["delegation_consent"] is not False):
+                raise LocalWebRejected("request_invalid")
+            # Keep mention resolution and the effective target order in the host.
+            return body
+        if "return_review" in body and (
+                body["return_review"] is not True or "review_key" not in body):
+            raise LocalWebRejected("request_invalid")
+        if "review_key" not in body:
+            return body
+        # An explicit null or malformed key must never become an ordinary
+        # handoff. Membership, parent scope and replay remain host decisions.
+        key, parent, targets = body["review_key"], body["parent_message_id"], body["recipient_ids"]
+        if (type(key) is not str or not re.fullmatch(r"[0-9a-f]{32}", key)
+                or body["consent"] is not True or body["delegation_consent"] is not True
+                or type(parent) is not str or not re.fullmatch(r"chat-message-[0-9a-f]{32}", parent)
+                or type(targets) is not list or len(targets) != 1
+                or type(targets[0]) is not str
+                or not re.fullmatch(r"agent-[0-9a-f]{32}", targets[0])):
+            raise LocalWebRejected("request_invalid")
+        return body
 
     def _token(self) -> str:
         cookie = self.headers.get("Cookie", "")
@@ -385,6 +501,94 @@ class LocalWebHandler(BaseHTTPRequestHandler):
             return token, self.server.auth.csrf(token, self.headers.get("X-Jarvis-CSRF", ""))
         return token, self.server.auth.authenticate(token)
 
+    def _browser_missions(self, token, identity, *, cancel=None):
+        panel = self.server.browser_panel
+        if panel is None:
+            raise LocalWebRejected("job_activity_disabled")
+        self._fence(token, identity)
+        items = panel(cancel=cancel)
+        self._json(200, {
+            "schema_version": "jarvis-local-browser-missions-v1",
+            "session_ref": identity.session_ref,
+            "missions": items,
+        }, fence=(token, identity, True))
+
+    def _history_service(self):
+        service = self.server.analysis_service
+        if getattr(service, "history_enabled", False) is not True:
+            raise LocalWebRejected("conversation_history_disabled")
+        return service
+
+    def _stream_result_events(self, token: str, identity: object, ticket: str) -> None:
+        service = self.server.analysis_service
+        wait_fn = getattr(service, "wait_for_change", None)
+        if not callable(wait_fn):
+            raise LocalWebRejected("service_unavailable")
+        self._fence(token, identity)
+        phase, current = wait_fn(identity, ticket, None, timeout=0.0)
+        self.close_connection = True
+        self.send_response(200)
+        for key, value in (
+            ("Content-Type", "text/event-stream; charset=utf-8"),
+            ("Content-Security-Policy", CSP),
+            ("X-Content-Type-Options", "nosniff"),
+            ("Referrer-Policy", "no-referrer"),
+            ("Cache-Control", "no-store"),
+            ("Permissions-Policy", "camera=(), microphone=(), geolocation=()"),
+            ("Connection", "close"),
+        ):
+            self.send_header(key, value)
+        self.end_headers()
+
+        def emit(event_name: str, payload: object) -> None:
+            encoded = json.dumps(
+                payload, ensure_ascii=True, allow_nan=False, separators=(",", ":"),
+            ).encode("ascii")
+            frame = b"event: " + event_name.encode("ascii") + b"\ndata: " + encoded + b"\n\n"
+            self._fence(token, identity)
+            self.wfile.write(frame)
+            self.wfile.flush()
+
+        deadline = time.monotonic() + 25.0
+        last_key: tuple[str, str] | None = None
+        try:
+            while True:
+                self._fence(token, identity)
+                key = (current["status"], phase)
+                if current["status"] in {"completed", "failed"}:
+                    emit("done", current)
+                    return
+                if key != last_key:
+                    emit("status", {
+                        "ticket": ticket, "status": current["status"], "phase": phase,
+                    })
+                    last_key = key
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or current["status"] != "running":
+                    return
+                phase, current = wait_fn(identity, ticket, last_key, timeout=min(1.5, remaining))
+        except (LocalWebRejected, OSError):
+            return
+
+    def _issue_ticket(self, identity, mode, *, consent=False, all_reports=False):
+        service = self.server.analysis_service
+        coverage = {"all_reports": True} if all_reports else {}
+        if getattr(service, "history_enabled", False) is True:
+            expected = self.headers.get("X-Jarvis-Conversation", "")
+            if expected == "none":
+                expected = None
+            elif not _CONVERSATION_HEADER.fullmatch(expected):
+                raise LocalWebRejected("conversation_history_refused")
+            return service.issue_bound_ticket(
+                identity, mode, expected_conversation_id=expected, consent=consent, **coverage,
+            )
+        if mode == "native":
+            return service.issue_ticket(identity)
+        dispatch = {"generative": "issue_generative_ticket",
+                    "conversation": "issue_conversation_ticket",
+                    "dialogue": "issue_dialogue_ticket"}
+        return getattr(service, dispatch[mode])(identity, consent=consent, **coverage)
+
     def _handle(self, *, post: bool = False, head: bool = False) -> None:
         try:
             api = self.path.startswith("/api/")
@@ -397,6 +601,9 @@ class LocalWebHandler(BaseHTTPRequestHandler):
                 if self.path == "/api/pair":
                     body = self._body({"secret"})
                     token, _, identity = auth.pair(body["secret"])
+                    bind = getattr(type(service), "bind_web_session", None)
+                    if bind is not None:
+                        bind(service, identity, auth.work_cancellation)
                     payload = auth.session_payload(token, service.current_ticket(identity))
                     self._json(
                         200,
@@ -409,7 +616,78 @@ class LocalWebHandler(BaseHTTPRequestHandler):
                     )
                     return
                 token, identity = self._identity(csrf=True)
-                if self.path == "/api/voice/transcriptions":
+                if match := re.fullmatch(r"/api/browser-missions/(browser-[a-f0-9]{32})/cancel",
+                                         self.path):
+                    self._body(set())
+                    self._browser_missions(token, identity, cancel=match[1])
+                elif self.path == "/api/native-account":
+                    body = self._body({"action", "model_ref", "consent"}, optional=("challenge",))
+                    if (body["action"] not in ("status", "login")
+                            or ("challenge" in body) != (body["action"] == "login")
+                            or "challenge" in body and (
+                                type(body["challenge"]) is not str
+                                or not re.fullmatch("[a-f0-9]{32}", body["challenge"]))):
+                        raise LocalWebRejected("request_invalid")
+                    if getattr(service, "native_accounts_enabled", False) is not True:
+                        raise LocalWebRejected("agent_profiles_refused")
+                    self._fence(token, identity)
+                    result = self._history_service().native_account(identity, **body)
+                    self._json(200, result, fence=(token, identity, True))
+                elif self.path == "/api/agents":
+                    body = self._body({"name", "role", "model_ref"})
+                    self._fence(token, identity)
+                    result = self._history_service().agent_create(identity, **body)
+                    self._json(201, result, fence=(token, identity, True))
+                elif self.path == "/api/groups":
+                    body = self._body({"title", "agent_ids"})
+                    self._fence(token, identity)
+                    result = self._history_service().agent_group_create(identity, **body)
+                    self._json(201, result, fence=(token, identity, True))
+                elif match := _GROUP_RESUME.fullmatch(self.path):
+                    body = self._body({"consent", "proof", "recipient_ids"})
+                    targets = body["recipient_ids"]
+                    if (body["consent"] is not True or type(body["proof"]) is not str
+                            or re.fullmatch(r"[0-9a-f]{64}", body["proof"]) is None
+                            or type(targets) is not list or not 1 <= len(targets) <= 3
+                            or any(type(value) is not str
+                                   or not re.fullmatch(r"agent-[0-9a-f]{32}", value)
+                                   for value in targets)
+                            or len(set(targets)) != len(targets)):
+                        raise LocalWebRejected("request_invalid")
+                    self._fence(token, identity)
+                    result = self._history_service().group_resume(
+                        identity, match[1], match[2], **body,
+                    )
+                    self._json(202, result, fence=(token, identity, True))
+                elif match := _GROUP_SEND.fullmatch(self.path):
+                    body = self._group_send_body()
+                    self._fence(token, identity)
+                    result = self._history_service().group_send(identity, match[1], **body)
+                    self._json(202, result, fence=(token, identity, True))
+                elif (match := _GROUP_RUN.fullmatch(self.path)) and match[2] == "/cancel":
+                    self._body(set())
+                    self._fence(token, identity)
+                    result = self._history_service().group_cancel(identity, match[1])
+                    self._json(200, result, fence=(token, identity, True))
+                elif match := _AGENT_ACTION.fullmatch(self.path):
+                    body = self._body({"status"} if match[2] == "status" else set())
+                    self._fence(token, identity)
+                    host = self._history_service()
+                    result = (host.agent_status(identity, match[1], **body) if match[2] == "status"
+                              else host.agent_conversation_create(identity, match[1]))
+                    self._json(200 if match[2] == "status" else 201, result,
+                               fence=(token, identity, True))
+                elif self.path == "/api/conversations":
+                    self._body(set())
+                    self._fence(token, identity)
+                    result = self._history_service().conversation_create(identity)
+                    self._json(201, result, fence=(token, identity, True))
+                elif match := _HISTORY_SELECT.fullmatch(self.path):
+                    self._body(set())
+                    self._fence(token, identity)
+                    result = self._history_service().conversation_select(identity, match[1])
+                    self._json(200, result, fence=(token, identity, True))
+                elif self.path == "/api/voice/transcriptions":
                     if not self.server.voice_service.config()["asr_enabled"]:
                         raise LocalWebRejected("voice_disabled")
                     raw = self._voice_body()
@@ -433,21 +711,43 @@ class LocalWebHandler(BaseHTTPRequestHandler):
                 elif self.path == "/api/tickets":
                     self._body(set())
                     self._fence(token, identity)
-                    result = service.issue_ticket(identity)
+                    result = self._issue_ticket(identity, "native")
                     self._json(201, result, fence=(token, identity, True))
                 elif self.path == "/api/generative-tickets":
                     body = self._body({"consent"})
                     if body["consent"] is not True:
                         raise LocalWebRejected("analysis_invalid")
                     self._fence(token, identity)
-                    result = service.issue_generative_ticket(identity, consent=True)
+                    result = self._issue_ticket(identity, "generative", consent=True)
                     self._json(201, result, fence=(token, identity, True))
-                elif self.path in {"/api/analysis", "/api/generative-analysis"}:
+                elif self.path == '/api/conversation-tickets':
+                    body = self._body({'consent'})
+                    if body['consent'] is not True:
+                        raise LocalWebRejected('analysis_invalid')
+                    self._fence(token, identity)
+                    result = self._issue_ticket(identity, "conversation", consent=True)
+                    self._json(201, result, fence=(token, identity, True))
+                elif self.path == '/api/dialogue-tickets':
+                    body = self._body({'consent'}, allow_coverage=True)
+                    if body['consent'] is not True:
+                        raise LocalWebRejected('analysis_invalid')
+                    self._fence(token, identity)
+                    result = self._issue_ticket(identity, "dialogue", consent=True,
+                                                all_reports="coverage" in body)
+                    self._json(201, result, fence=(token, identity, True))
+                elif self.path in {
+                    "/api/analysis", "/api/generative-analysis",
+                    '/api/conversation', '/api/dialogue',
+                }:
                     generative = self.path == "/api/generative-analysis"
+                    conversation = self.path == '/api/conversation'
+                    dialogue = self.path == '/api/dialogue'
                     body = self._body(
-                        {"ticket", "query", "consent"} if generative else {"ticket", "query"},
+                        {"ticket", "query", "consent"} if generative or conversation or dialogue
+                        else {"ticket", "query"},
+                        allow_coverage=dialogue,
                     )
-                    if generative and body["consent"] is not True:
+                    if (generative or conversation or dialogue) and body["consent"] is not True:
                         raise LocalWebRejected("analysis_invalid")
                     if type(body["ticket"]) is not str or not TICKET_PATTERN.fullmatch(
                         body["ticket"]
@@ -469,9 +769,26 @@ class LocalWebHandler(BaseHTTPRequestHandler):
                         result = service.submit_generative(
                             identity, body["ticket"], body["query"], consent=True,
                         )
+                    elif dialogue:
+                        result = service.submit_dialogue(
+                            identity, body['ticket'], body['query'], consent=True,
+                            **({"all_reports": True} if "coverage" in body else {}),
+                        )
+                    elif conversation:
+                        result = service.submit_conversation(
+                            identity, body['ticket'], body['query'], consent=True,
+                        )
                     else:
                         result = service.submit(identity, body["ticket"], body["query"])
                     self._json(202, result, fence=(token, identity, True))
+                elif match := _RESULT_CANCEL.fullmatch(self.path):
+                    self._body(set())
+                    self._fence(token, identity)
+                    cancel_fn = getattr(service, "cancel_ticket", None)
+                    if not callable(cancel_fn):
+                        raise LocalWebRejected("service_unavailable")
+                    result = cancel_fn(identity, match[1])
+                    self._json(200, result, fence=(token, identity, True))
                 elif self.path == "/api/disconnect":
                     self._body(set())
                     self._fence(token, identity)
@@ -494,6 +811,91 @@ class LocalWebHandler(BaseHTTPRequestHandler):
                     auth.session_payload(token, service.current_ticket(identity)),
                     fence=(token, identity, False),
                 )
+            elif self.path == "/api/capabilities":
+                token, identity = self._identity(csrf=True)
+                self._fence(token, identity)
+                modes = service.configured_modes(identity)
+                voice = self.server.voice_service.config()
+                self._json(
+                    200,
+                    {
+                        "schema_version": "jarvis-local-capabilities-v1",
+                        "generative": modes["generative"] is True,
+                        "conversation": modes["conversation"] is True,
+                        "dialogue": modes["dialogue"] is True,
+                        "job_activity": self.server.job_activity_profile is not None,
+                        **({"browser_missions": True} if self.server.browser_panel is not None
+                           else {}),
+                        "voice": bool(voice.get("asr_enabled") or voice.get("tts_enabled")),
+                        "history": service.history_enabled is True,
+                        "agent_profiles": service.agent_profiles_enabled is True,
+                    },
+                    fence=(token, identity, True),
+                )
+            elif match := _HISTORY_PREVIEWS.fullmatch(self.path):
+                token, identity = self._identity(csrf=True)
+                self._fence(token, identity)
+                result = self._history_service().conversation_previews(identity, before=match[1])
+                self._json(200, result, fence=(token, identity, True))
+            elif match := _GROUP_RESUME.fullmatch(self.path):
+                token, identity = self._identity(csrf=True)
+                self._fence(token, identity)
+                result = self._history_service().group_resume_plan(identity, match[1], match[2])
+                self._json(200, result, fence=(token, identity, True))
+            elif match := _GROUP_INTERRUPTIONS.fullmatch(self.path):
+                token, identity = self._identity(csrf=True)
+                self._fence(token, identity)
+                if self.headers.get_all("X-Jarvis-Group-Receipts") != ["1"]:
+                    self._error(400, "request_invalid")
+                    return
+                result = self._history_service().group_interruptions(
+                    identity, match[1], before=match[2],
+                )
+                self._json(200, result, fence=(token, identity, True))
+            elif match := _GROUP_CHAT.fullmatch(self.path):
+                token, identity = self._identity(csrf=True)
+                self._fence(token, identity)
+                options = ({"include_interruptions": True}
+                           if self.headers.get_all("X-Jarvis-Group-Receipts") == ["1"] else {})
+                result = self._history_service().group_chat(identity, match[1], before=match[2],
+                                                            **options)
+                # Older v1 readers reject additional message keys. Negotiate
+                # display hints only; admission remains independent of this GET.
+                if self.headers.get("X-Jarvis-Review-Return") != "1":
+                    hints = ("return_to_agent_id", "handoff_closed")
+                    result = {**result, "messages": [
+                        {k: v for k, v in row.items() if k not in hints}
+                        for row in result["messages"]
+                    ]}
+                self._json(200, result, fence=(token, identity, True))
+            elif (match := _GROUP_RUN.fullmatch(self.path)) and match[2] is None:
+                token, identity = self._identity(csrf=True)
+                self._fence(token, identity)
+                result = self._history_service().group_run(identity, match[1])
+                self._json(200, result, fence=(token, identity, True))
+            elif self.path in {"/api/agents", "/api/agent-context"}:
+                token, identity = self._identity(csrf=True)
+                self._fence(token, identity)
+                host = self._history_service()
+                if self.path == "/api/agent-context":
+                    result = host.agent_context(identity)
+                elif self.headers.get("X-Jarvis-Agent-Info") == "1":
+                    result = host.agent_profiles(identity, include_destinations=True)
+                else:
+                    result = host.agent_profiles(identity)
+                self._json(200, result, fence=(token, identity, True))
+            elif match := _HISTORY_LIST.fullmatch(self.path):
+                token, identity = self._identity(csrf=True)
+                self._fence(token, identity)
+                result = self._history_service().conversation_list(identity, before=match[1])
+                self._json(200, result, fence=(token, identity, True))
+            elif match := _HISTORY_TURNS.fullmatch(self.path):
+                token, identity = self._identity(csrf=True)
+                self._fence(token, identity)
+                result = self._history_service().conversation_turns(
+                    identity, match[1], before=match[2],
+                )
+                self._json(200, result, fence=(token, identity, True))
             elif self.path == "/api/voice/config":
                 token, identity = self._identity(csrf=True)
                 self._json(200, self.server.voice_service.config(), fence=(token, identity, True))
@@ -512,6 +914,10 @@ class LocalWebHandler(BaseHTTPRequestHandler):
                 else:
                     result = self.server.voice_service.get(identity, job_id)
                     self._json(200, result, fence=(token, identity, True))
+            elif match := _RESULT_EVENTS.fullmatch(self.path):
+                token, identity = self._identity(csrf=True)
+                self._stream_result_events(token, identity, match[1])
+                return
             elif self.path.startswith("/api/results/"):
                 ticket = self.path.removeprefix("/api/results/")
                 if not TICKET_PATTERN.fullmatch(ticket):
@@ -519,6 +925,9 @@ class LocalWebHandler(BaseHTTPRequestHandler):
                 token, identity = self._identity(csrf=True)
                 result = service.get_result(identity, ticket)
                 self._json(200, result, fence=(token, identity, True))
+            elif self.path == "/api/browser-missions":
+                token, identity = self._identity(csrf=True)
+                self._browser_missions(token, identity)
             elif self.path == "/api/job-activity":
                 token, identity = self._identity(csrf=True)
                 profile = self.server.job_activity_profile
@@ -548,7 +957,66 @@ class LocalWebHandler(BaseHTTPRequestHandler):
                 ):
                     self._error(503, "asset_unavailable")
                 else:
-                    self._reply(200, asset.read_bytes(), content_type, head=head)
+                    content = asset.read_bytes()
+                    if (filename == "live-index.html"
+                            and getattr(service, "history_enabled", False) is True):
+                        marker = b'data-history-enabled="false"'
+                        if content.count(marker) != 1:
+                            self._error(503, "asset_unavailable")
+                            return
+                        content = content.replace(marker, b'data-history-enabled="true"', 1)
+                    if (filename == "live-index.html"
+                            and getattr(service, "agent_profiles_enabled", False) is True):
+                        marker = b'data-agent-profiles-enabled="false"'
+                        if content.count(marker) != 1:
+                            self._error(503, "asset_unavailable")
+                            return
+                        content = content.replace(marker, b'data-agent-profiles-enabled="true"', 1)
+                        marker = b'data-group-send-receipts="false"'
+                        if content.count(marker) != 1:
+                            self._error(503, "asset_unavailable")
+                            return
+                        content = content.replace(marker, b'data-group-send-receipts="true"', 1)
+                    if (filename == "live-index.html"
+                            and getattr(service, "adaptive_dialogue_enabled", False) is True):
+                        marker = b'data-adaptive-dialogue="false"'
+                        if content.count(marker) != 1:
+                            self._error(503, "asset_unavailable")
+                            return
+                        content = content.replace(marker, b'data-adaptive-dialogue="true"', 1)
+                        if getattr(service, "adaptive_agents_enabled", False) is True:
+                            marker = b'data-adaptive-agents="false"'
+                            if content.count(marker) != 1:
+                                self._error(503, "asset_unavailable")
+                                return
+                            content = content.replace(marker, b'data-adaptive-agents="true"', 1)
+                            if getattr(service, "adaptive_groups_enabled", False) is True:
+                                marker = b'data-adaptive-groups="false"'
+                                if content.count(marker) != 1:
+                                    self._error(503, "asset_unavailable")
+                                    return
+                                content = content.replace(marker, b'data-adaptive-groups="true"', 1)
+                    if (filename == "live-index.html"
+                            and getattr(service, "native_accounts_enabled", False) is True):
+                        marker = b'data-native-accounts="false"'
+                        if content.count(marker) != 1:
+                            self._error(503, "asset_unavailable")
+                            return
+                        content = content.replace(marker, b'data-native-accounts="true"', 1)
+                    if (filename == "live-index.html"
+                            and getattr(service, "local_dialogue_enabled", False) is True):
+                        marker = b'data-local-dialogue="false"'
+                        if content.count(marker) != 1:
+                            self._error(503, "asset_unavailable")
+                            return
+                        content = content.replace(marker, b'data-local-dialogue="true"', 1)
+                        if getattr(service, "studio_dialogue_enabled", False) is True:
+                            marker = b'data-studio-dialogue="false"'
+                            if content.count(marker) != 1:
+                                self._error(503, "asset_unavailable")
+                                return
+                            content = content.replace(marker, b'data-studio-dialogue="true"', 1)
+                    self._reply(200, content, content_type, head=head)
             else:
                 self._error(400, "request_invalid")
         except LocalWebRejected as error:
@@ -590,9 +1058,9 @@ class LocalWebHandler(BaseHTTPRequestHandler):
 def create_server(
     service: object, port: int = 0, *, auth: LocalAuth | None = None,
     job_activity_profile=None,
-    voice_profile=None, voice_service=None,
+    voice_profile=None, voice_service=None, browser_panel=None,
 ) -> LocalWebServer:
     if type(port) is not int or not 0 <= port <= 65535:
         raise ValueError("invalid_port")
     return LocalWebServer(service, port, auth if auth is not None else LocalAuth(),
-                          job_activity_profile, voice_profile, voice_service)
+                          job_activity_profile, voice_profile, voice_service, browser_panel)

@@ -81,7 +81,11 @@ def test_real_node_frontend_regression_suite():
     assert (WEB / "tests" / "conversation-pack.test.mjs") in files
     assert (WEB / "tests" / "conversation-pack-app.test.mjs") in files
     completed = subprocess.run(
-        [node, "--test", "--test-reporter=tap", *(str(path) for path in files)], cwd=ROOT,
+        # Bounded workers keep the real Python-renderer subprocess from competing
+        # with one Node process per test file on Windows. Same files/assertions;
+        # no filtering, retries or larger subprocess deadlines.
+        [node, "--test", "--test-concurrency=2", "--test-reporter=tap",
+         *(str(path) for path in files)], cwd=ROOT,
         capture_output=True, text=True, encoding="utf-8", timeout=60, check=False,
     )
     assert completed.returncode == 0, completed.stdout + completed.stderr

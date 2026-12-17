@@ -36,8 +36,9 @@ _ERROR_CODES = frozenset({
 class LocalReportReadError(ValueError):
     """A content-free refusal; paths, report text and OS exceptions stay private."""
 
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: str, *, unavailable: bool = False) -> None:
         self.code = code if code in _ERROR_CODES else "report_rejected"
+        self.unavailable = unavailable or self.code == "report_unavailable"
         super().__init__(self.code)
 
 
@@ -135,12 +136,14 @@ class LocalReportReader:
             raise LocalReportReadError("invalid_resource_id")
         if resource_id not in self._resources:
             raise LocalReportReadError("unknown_resource")
+        unavailable = False
         try:
             self._check_control(cancellation, deadline_monotonic)
             with self._lock:
                 return self._read(resource_id, cancellation, deadline_monotonic)
         except LocalReportReadError as exc:
             code = exc.code
+            unavailable = exc.unavailable
         except UnicodeError:
             code = "report_encoding_invalid"
         except OSError:
@@ -152,7 +155,7 @@ class LocalReportReader:
         except Exception:
             code = "report_rejected"
         # Raise outside the handler so even __context__ does not expose OS paths.
-        raise LocalReportReadError(code) from None
+        raise LocalReportReadError(code, unavailable=unavailable) from None
 
     def _read(
         self, resource_id: str, cancellation: Event | None, deadline_monotonic: float | None,
@@ -162,7 +165,14 @@ class LocalReportReader:
         root = Path(path.anchor)
         parent_segments = tuple(path.parts[1:-1])
         before_directories = self._backend._observe_directories(root, parent_segments)
-        initial = self._backend._lstat(path, "local_report_missing")
+        try:
+            initial = self._backend._lstat(path, "local_report_missing")
+        except ValueError as exc:
+            if str(exc) == "local_report_missing":
+                # Keep the legacy public error. Only the host can distinguish a
+                # missing first observation from a later integrity failure.
+                raise LocalReportReadError("report_rejected", unavailable=True) from None
+            raise
         self._backend._require_regular_single_link_target(initial)
         if initial.st_size > self._max_bytes:
             raise LocalReportReadError("report_too_large")

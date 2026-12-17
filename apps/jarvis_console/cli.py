@@ -41,6 +41,7 @@ from orchestrator_service.service import (
 
 from apps.jarvis_console.commands.doctor import (
     build_doctor_report,
+    render_doctor_compact,
     render_doctor_report,
 )
 from apps.jarvis_console.reference import (
@@ -1060,6 +1061,11 @@ def build_parser() -> ArgumentParser:
     doctor_parser.add_argument("--memory-db")
     doctor_parser.add_argument("--evolution-db")
     doctor_parser.add_argument("--observability-db")
+    doctor_parser.add_argument(
+        "--compact",
+        action="store_true",
+        help="Render a concise single-screen status summary.",
+    )
 
     learning_report_parser = subparsers.add_parser(
         "learning-report",
@@ -3934,8 +3940,11 @@ def run_doctor_command(args: Namespace) -> CommandExecutionResult:
         "degraded": "degraded",
         "failed": "failed",
     }[report.status]
+    renderer = (
+        render_doctor_compact if getattr(args, "compact", False) else render_doctor_report
+    )
     return CommandExecutionResult(
-        outputs=[render_doctor_report(report)],
+        outputs=[renderer(report)],
         status=result_status,
         exit_code=report.recommended_exit_code,
         warnings=[

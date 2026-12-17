@@ -1,6 +1,4 @@
 from pathlib import Path
-from tempfile import gettempdir
-from uuid import uuid4
 
 from tools.benchmarks.harness import (
     ADOPT_IN_V1,
@@ -10,17 +8,9 @@ from tools.benchmarks.harness import (
 )
 
 
-def runtime_dir(name: str) -> Path:
-    base_dir = Path(gettempdir()) / "jarvis-tests"
-    base_dir.mkdir(parents=True, exist_ok=True)
-    target = base_dir / f"{name}-{uuid4().hex[:8]}"
-    target.mkdir(parents=True, exist_ok=True)
-    return target
-
-
-def test_benchmark_harness_runs_and_persists_auditable_outputs(monkeypatch) -> None:
+def test_benchmark_harness_runs_and_persists_auditable_outputs(monkeypatch, tmp_path) -> None:
     monkeypatch.delenv("DATABASE_URL", raising=False)
-    harness = BenchmarkHarness(output_dir=str(runtime_dir("benchmark-harness") / "benchmarks"))
+    harness = BenchmarkHarness(output_dir=str(tmp_path / "benchmarks"))
 
     report = harness.run()
 

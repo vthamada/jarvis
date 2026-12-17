@@ -1,0 +1,11 @@
+OpenMausBot
+Copyright 2026 Milind Soni and OpenMausBot contributors
+
+OpenMausBot was relicensed from the MIT License to the Apache License,
+Version 2.0, with the consent of all contributors whose copyright was
+incorporated before the transition.
+
+JARVIS adapts only the non-stream ChatToolCalls.add/finish validation path
+from server/drivers/openai-chat-protocol.ts. No enterprise component or
+third-party component listed in the upstream NOTICE is included here.
+Modifications and exact source provenance are described in PROVENANCE.md.

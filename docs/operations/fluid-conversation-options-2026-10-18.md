@@ -1,5 +1,38 @@
 # Conversa fluida: caminhos e evidência necessária
 
+## Continuidade de design — full duplex — 2026-10-27
+
+O operador perguntou sobre ouvir e falar simultaneamente, com interrupção pela
+fala humana. É viável como arquitetura; não está implementado/qualificado no
+fluxo atual. Isso não se confunde com clonagem vocal ou garantia de baixa latência.
+
+Inspeção atual: [captura](../../apps/jarvis_web/microphone-capture.mjs) já pede
+echoCancellation, mas usa ScriptProcessorNode, captura limitada e encerra tracks
+ao concluir. O [controlador](../../apps/jarvis_web/live-conversation-voice.mjs)
+cancela o fluxo anterior ao iniciar captura. Não é uma prova física de AEC nem
+escuta contínua simultânea. Solicitar AEC não garante seu efeito no hardware;
+conferir settings, navegador, microfone/alto-falante e a referência de reprodução.
+[Semântica da constraint](https://developer.mozilla.org/en-US/docs/Web/API/MediaTrackConstraints/echoCancellation).
+
+Sequência candidata, sem abrir implementação ou promover capacidade nesta nota:
+
+1. Prova local com áudio R0 já gerado: captura/reprodução simultâneas por opt-in,
+   indicador de microfone ativo, VAD e barge-in; medir eco e fala humana sobreposta.
+2. Cancelamento do player, da fila e do trabalho pendente, com IDs/generation
+   fences; uma resposta cancelada não volta a tocar. Cancelar não desfaz efeitos
+   já executados. Preservar governança e o que foi efetivamente reproduzido.
+3. AudioWorklet, ASR incremental e geração/fala por blocos para reduzir espera,
+   sob contratos próprios. Não falar tokens sem autorização como final do Core.
+4. Prova física no Windows com e sem fones: não transcrever a própria voz,
+   interromper com fala humana e encerrar captura em revogação/pagehide/desconexão.
+
+Registrar separadamente atraso de interrupção do áudio, confirmação de parada
+do processamento e tempo até primeiro áudio. AEC/VAD/streaming não tornam um
+modelo pesado automaticamente capaz de conversa em tempo real. Não ativar
+microfone, enviar áudio a terceiros ou conceder ações por mera transcrição.
+As seções seguintes permanecem o estudo histórico de 18/10, sem reclassificar
+suas provas; a avaliação privada do novo TTS é uma evidência distinta.
+
 Estudo de 2026-10-18, a partir do código local e de fontes primárias consultadas
 nesta data. Escopo desta frente: leitura e proposta; nenhum modelo, teste,
 servidor, instalação, download, conta ou upload foi executado. Não promove
@@ -259,11 +292,20 @@ permissão tardia, feedback do alto-falante e nenhum Enviar implícito. Prova
 física exige operador; não gravar o ambiente silenciosamente. Rollback:
 botão push-to-talk e stop/transcrever manuais já existentes.
 
+Atualização 2026-11-01: a v3 Web pode ler parcialmente análise + lembrança
+literalmente já aceitas, ligadas ao ticket e validadas pelo mesmo parser do
+servidor; consentimento distingue essa leitura da final integral nos detalhes.
+Não há resumo ou novo conteúdo gerado. Falha da projeção mantém integral e
+decisões condicionais/recusadas não recebem fala. Esse recorte de apresentação
+não implementa a versão oral curta gerada pelo Core descrita a seguir, nem
+comprova qualidade, latência ou full duplex. [Operação](codex-native-integration-2026-10-30.md).
+
 Core precisa produzir resposta apropriada ao modo conversacional, validada e
 persistida, não relatório longo lido por inteiro por acidente. Uma projeção
 oral curta futura deve ser artefato explícito do Core, com vínculo à final e
 testes de conteúdo/autoridade, nunca resumo oculto pelo browser/TTS. Sem novo
-contrato, manter a final integral atual. Streaming posterior pode entregar
+contrato, manter a final integral atual, exceto a leitura literal de apresentação
+v3 explicitada acima. Streaming posterior pode entregar
 partes ordenadas dessa final já aceita, com manifesto/digest, backpressure,
 cancelamento e estado parcial explícito; tocar parte não torna lote completo
 nem permite rollback do que o usuário já ouviu. Não falar tokens de raciocínio

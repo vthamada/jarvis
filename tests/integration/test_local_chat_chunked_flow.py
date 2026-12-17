@@ -135,13 +135,29 @@ def test_real_http_complete_large_json_survives_arbitrary_write_boundaries(width
     body = _completion(text)
     assert len(body) > 2048
     with _server([_wire(body)], width=width) as (server, endpoint):
-        result = _provider(endpoint).infer(_request())
+        # This checks framing/completeness, not machine-dependent throughput
+        # across thousands of scheduled bytewise writes. Deadline enforcement
+        # has its own negative checks below; the production budget is unchanged.
+        result = _provider(endpoint).infer(_request(timeout_seconds=8))
         assert result.status == "completed" and result.text == text
         assert result.evidence_mode == "live"  # Socket I/O only; model is a fixture.
         assert len(server.requests) == 1 and server.responses == []
         headers, payload = server.requests[0]
         assert headers["Connection"] == "close" and "Authorization" not in headers
         assert payload["stream"] is False and payload["n"] == 1
+
+
+@pytest.mark.parametrize("budget,expected", [(2, "timed_out"), (8, "completed")])
+def test_slow_valid_fragmented_frame_obeys_selected_budget_without_text_repair(budget, expected):
+    text = "Untrusted synthetic data: " + "á" * 4000
+    # At least 2.5s of deliberate server-side cadence, without a provider sleep
+    # or altered transport clock. A complete valid frame still needs time to arrive.
+    wire = _wire(_completion(text))
+    with _server([wire], width=97, drip=True) as (server, endpoint):
+        result = _provider(endpoint).infer(_request(timeout_seconds=budget))
+        assert result.status == expected
+        assert result.text == (text if expected == "completed" else "")
+        assert len(server.requests) == 1 and server.responses == []
 
 
 @pytest.mark.parametrize("tail", [b"", b"0", b"0\r", b"0\r\n", b"0\r\n\r"])

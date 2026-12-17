@@ -1,5 +1,5 @@
 # ruff: noqa: E402
-"""Offline vertical pilot: untrusted proposal -> fixture tests -> sovereign Core report.
+"""Offline pilot: candidate -> patch review -> fixture tests -> sovereign Core report.
 
 This is an explicit experiment, not a promoted coding capability. No source is
 written, no model credentials are accessed, and no tool authority is created.
@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import json
 from argparse import ArgumentParser
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
+from types import MappingProxyType
 
 from apps.jarvis_console.bootstrap import ensure_src_paths
 
@@ -30,6 +32,13 @@ from operational_service.adapters.code_sandbox import (
     FixtureWorkspace,
     source_digest,
 )
+from operational_service.adapters.code_sandbox.patch_review import (
+    FileEdits,
+    PatchPreview,
+    PatchProposal,
+    PatchReviewer,
+    TextEdit,
+)
 from operational_service.service import OperationalService
 from orchestrator_service.service import OrchestratorResponse, OrchestratorService
 
@@ -44,6 +53,7 @@ from shared.model_inference import (
 FIXTURE_PATH = "calculator.py"
 FIXTURE_BEFORE = "def add(a, b):\n    return a - b\n"
 FIXTURE_AFTER = "def add(a, b):\n    return a + b\n"
+_WRONG_PATCH = "def add(a, b):\n    return a * b\n"
 _CASES = (
     FixtureCase(FIXTURE_PATH, "add", (2, 3), 5),
     FixtureCase(FIXTURE_PATH, "add", (-3, 3), 0),
@@ -87,6 +97,21 @@ def _candidate(text: str) -> CandidatePatch:
     )
 
 
+def _review(patch: CandidatePatch) -> PatchPreview:
+    """Bind a typed fixture candidate to the known base, then verify the preview."""
+    reviewer = PatchReviewer((FIXTURE_PATH,))
+    base = reviewer.snapshot({FIXTURE_PATH: FIXTURE_BEFORE})
+    proposal = PatchProposal(
+        base.sha256,
+        (FileEdits(patch.path, patch.expected_sha256,
+                   (TextEdit(0, len(patch.before_text), patch.before_text, patch.after_text),)),),
+    )
+    preview = reviewer.preview(base, proposal)
+    if preview.status != "reviewable":
+        return preview
+    return reviewer.verify(preview, base, expected_proposal_sha256=preview.proposal_sha256)
+
+
 @dataclass(frozen=True)
 class CodePilotResult:
     inference_status: str
@@ -94,6 +119,7 @@ class CodePilotResult:
     proposal_status: str
     fixture_result: FixtureRunResult | None = field(repr=False)
     core_response: OrchestratorResponse = field(repr=False)
+    review: Mapping[str, str | int | bool | None] | None = field(default=None, repr=False)
 
     def projection(self) -> dict[str, object]:
         """No model output, source, diff, exception or credential in default output."""
@@ -103,6 +129,7 @@ class CodePilotResult:
             "inference_status": self.inference_status,
             "inference_evidence_mode": self.inference_evidence_mode,
             "proposal_status": self.proposal_status,
+            "review": dict(self.review) if self.review is not None else None,
             "fixture": self.fixture_result.telemetry() if self.fixture_result else None,
             "candidate_host_effects": False,
             "runtime_capability_promoted": False,
@@ -148,6 +175,7 @@ class IsolatedCodePilot:
         evidence = "unverified"
         proposal_status = "inference_unavailable"
         fixture = None
+        review = None
         try:
             result = self.provider.infer(request, cancellation=cancellation)
             if (
@@ -162,23 +190,32 @@ class IsolatedCodePilot:
             if result.status == "completed":
                 proposal_status = "rejected"
                 patch = _candidate(result.text)
-                fixture = FixtureCodeSandbox().run(
-                    FixtureWorkspace({FIXTURE_PATH: FIXTURE_BEFORE}), (patch,), _CASES,
-                    cancelled=cancellation.is_set if cancellation is not None else None,
-                )
-                proposal_status = "validated_shape"
+                proposal_status = "review_rejected"
+                preview = _review(patch)
+                review = MappingProxyType(preview.telemetry())
+                if preview.status == "reviewable" and preview.candidate is not None:
+                    (candidate,) = preview.candidate.files
+                    reviewed = CandidatePatch(candidate.path, FIXTURE_BEFORE, candidate.text,
+                                              source_digest(FIXTURE_BEFORE))
+                    proposal_status = "validated_shape"
+                    fixture = FixtureCodeSandbox().run(
+                        FixtureWorkspace({FIXTURE_PATH: FIXTURE_BEFORE}), (reviewed,), _CASES,
+                        cancelled=cancellation.is_set if cancellation is not None else None,
+                    )
         except Exception:
             # Provider/parser details may contain sensitive source or remote messages.
             # Ordinary failures are data; interrupts/SystemExit still propagate.
             pass
         # All interpolated data is locally enumerated, not free-form provider text.
+        review_status = review["status"] if review is not None else "not_reviewed"
         status = fixture.status if fixture else "not_tested"
         tested = fixture.tested if fixture else 0
         passed = fixture.passed if fixture else 0
         prompt = (
             "Analise evidencias de um experimento isolado de codigo. "
             f"Inference status={inference_status}; evidence mode={evidence}; "
-            f"proposal status={proposal_status}; fixture status={status}; "
+            f"proposal status={proposal_status}; patch review status={review_status}; "
+            f"fixture status={status}; "
             f"tested={tested}; passed={passed}. "
             "Os resultados sao restritos a fixtures em memoria; "
             "nao ha modelo real conectado nem autorizacao de efeitos no host. "
@@ -190,7 +227,7 @@ class IsolatedCodePilot:
                 prompt, session_id="isolated-code-pilot", mission_id=None,
                 requested_autonomy_level="assist_only", max_autonomy_level="assist_only",
             )
-        return CodePilotResult(inference_status, evidence, proposal_status, fixture, report)
+        return CodePilotResult(inference_status, evidence, proposal_status, fixture, report, review)
 
 
 class _LocalOnlyObservability(ObservabilityService):
@@ -222,7 +259,7 @@ def main() -> int:
     args = parser.parse_args()
     after = {
         "success": FIXTURE_AFTER,
-        "test-failure": FIXTURE_BEFORE,
+        "test-failure": _WRONG_PATCH,
         "unsafe": "import os\ndef add(a, b):\n    return a + b\n",
     }[args.scenario]
     pilot = IsolatedCodePilot(FakeInferenceProvider(fixture_proposal(after)))

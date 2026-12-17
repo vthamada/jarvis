@@ -1,5 +1,11 @@
 # Conversa Web por voz local — integração experimental
 
+Atualização de 22/11: **Parar voz** também cancela a fala automática que
+ainda aguarda a resposta do Core, sem parar a conversa em texto. A mesma
+emissão não rearma por renderização repetida, retorno à aba ou religamento
+da fala; um novo turno explícito pode falar novamente. Validação em testes
+simulados, não em microfone/TTS físico e não como prova de full duplex.
+
 Continuação de18/10: diagnóstico de fases, reuso opt-in de condicionamento e
 ASR experimental estão em validação separada. Ver
 [evidências e limites atuais](voice-latency-diagnostics-2026-10-18.md) e

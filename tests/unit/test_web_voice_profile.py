@@ -126,6 +126,35 @@ def test_tts_profile_converts_only_allowed_fields_and_runs_readonly_preflight(
     assert config.seed == 7 and config.timeout_seconds == 25
 
 
+def test_tts_memory_threshold_is_only_selected_by_the_host_profile(local_files, monkeypatch):
+    files, seen = local_files, []
+    write_profile(files.path, tts_document(files, minimum_available_ram_bytes=5 * 1024**3))
+    monkeypatch.setattr(module, "preflight_local_tts_config", seen.append)
+    result = module.load_voice_profile(files.path, files.workspace)
+    assert result.tts is seen[0] and result.tts.minimum_available_ram_bytes == 5 * 1024**3
+    validate_local_tts_config(result.tts)
+
+
+def test_tts_resource_policy_is_rechecked_before_web_worker(local_files, monkeypatch):
+    from apps.jarvis_console import persistent_tts
+    files = local_files
+    write_profile(files.path, tts_document(files, minimum_available_ram_bytes=1024,
+                                          reference_duration_seconds=3))
+    monkeypatch.setattr(persistent_tts, "_available_physical_memory_bytes", lambda: 2048)
+    # The source helper makes only 100ms of audio; an asset failure must not be
+    # confused with the later admission failure this test intends to exercise.
+    with wave.open(str(files.reference), "wb") as audio:
+        audio.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+        audio.writeframes(b"\x01\x00" * 48000)
+    result = module.load_voice_profile(files.path, files.workspace)
+    monkeypatch.setattr(persistent_tts, "_available_physical_memory_bytes", lambda: 1023)
+    from apps.jarvis_voice_lab import lab_batch
+    monkeypatch.setattr(lab_batch, "run_voice_lab_batch", lambda **_kw: pytest.fail(
+        "No model worker may start after RAM admission fails"))
+    with pytest.raises(ValueError, match="local_tts_preflight_refused"):
+        module.synthesize_bytes(result.tts, "Synthetic final.", lambda: False)
+
+
 def test_both_engines_are_independently_optional_but_not_both_missing(
         local_files, monkeypatch):
     files = local_files

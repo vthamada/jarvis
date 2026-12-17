@@ -4,6 +4,7 @@
   "private": true,
   "description": "Monorepo base do sistema JARVIS",
   "scripts": {
-    "lint": "echo \"No JavaScript or TypeScript packages configured yet.\""
+    "test": "node --test --test-concurrency=1 apps/jarvis_web/tests/*.test.mjs",
+    "lint": "node --check apps/jarvis_web/live-app.mjs && node --check apps/jarvis_web/live-chat-view.mjs && node --check apps/jarvis_web/live-group-chat.mjs && node --check apps/jarvis_web/live-agent-profiles.mjs && node --check apps/jarvis_web/live-conversation-history.mjs && node --check apps/jarvis_web/live-controller.mjs && node --check apps/jarvis_web/live-schema.mjs && node --check apps/jarvis_web/particle-sphere.mjs"
   }
 }

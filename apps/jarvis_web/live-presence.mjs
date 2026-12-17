@@ -105,6 +105,9 @@ export function createLivePresence({
   }
   function clear() {
     if (disposed) return;
+    // A retired audio session must not revive its old speaking/listening label
+    // on a later Core render or BFCache refresh. Fresh voice events restore it.
+    conversationStatus = "idle";
     if (input) input.value = "";
     playback.clear(); render();
   }

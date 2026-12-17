@@ -131,7 +131,7 @@ _jarvis_console() {
             command-reference) candidates="-h --help --format" ;;
             completion) candidates="-h --help --shell --format" ;;
             readiness-dashboard) candidates="-h --help --run-gate --longitudinal-report --format" ;;
-            doctor) candidates="-h --help --runtime-dir --memory-db --evolution-db --observability-db --format" ;;
+            doctor) candidates="-h --help --runtime-dir --memory-db --evolution-db --observability-db --compact --format" ;;
             learning-report) candidates="-h --help --observability-db --memory-db --evolution-db --limit --minimum-observations --format" ;;
             progress-report) candidates="-h --help --mission-id --session-id --operator-identity-ref --canonical-user-ref --format" ;;
             mission-workflow) candidates="-h --help --session-id --mission-id --evolution-db --operator-identity-ref --canonical-user-ref --format" ;;

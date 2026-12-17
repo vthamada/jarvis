@@ -74,6 +74,12 @@ def _tokens(text: str) -> list[str]:
     return [token.casefold() for token in _TOKENS.findall(unicodedata.normalize("NFC", text))]
 
 
+def has_lexical_overlap(query: str, *texts: str) -> bool:
+    """Match original text fields with the same tokenization as offline review."""
+    terms = set(_tokens(query))
+    return any(not terms.isdisjoint(_tokens(text)) for text in texts)
+
+
 def _canonical_digest(value: object) -> str:
     return _digest(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
 

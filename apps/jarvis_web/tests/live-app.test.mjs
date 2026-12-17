@@ -91,6 +91,22 @@ test("actual app boot only checks session, unauthenticated cannot dispatch analy
     assert.equal(calls[0].url, "/api/session"); assert.equal(node("live-final").textContent, "");
   });
 });
+for (const [code, status] of [["pairing_unavailable", 403], ["pairing_rate_limited", 429]]) {
+  test(`one-use session explains a fresh launch without replay: ${code}`, async () => {
+    await withApp([response({ error_code: "session_refused" }, 401),
+      response({ error_code: code }, status)], async ({ node, calls }) => {
+      assert.match(node("live-notice").textContent, /primeiro acesso/i);
+      node("live-secret").value = secret;
+      await node("live-pair-form").dispatch("submit");
+      const notice = node("live-notice").textContent;
+      assert.match(notice, /reinicie o servidor/i);
+      assert.match(notice, /histórico/i);
+      assert.doesNotMatch(notice, new RegExp(secret + "|aguarde", "i"));
+      assert.equal(node("live-secret").value, "");
+      assert.deepEqual(calls.map(row => row.url), ["/api/session", "/api/pair"]);
+    });
+  });
+}
 test("pairing password is cleared before actual fetch and secret never enters visible status", async () => {
   await withApp([response({ error_code: "session_refused" }, 401), (_url, init, { node }) => {
     assert.equal(node("live-secret").value, ""); assert.deepEqual(JSON.parse(init.body), { secret });
@@ -122,11 +138,10 @@ test("suggestions only fill real Portuguese query, no automatic dispatch", async
     assert.equal(calls.length, 1);
   });
 });
-test("reload offers explicit recovery but no result request on boot", async () => {
-  await withApp([response(session({ last_ticket: ticket })), response(session({ last_ticket: ticket })), response(envelope())],
-    async ({ node, calls, click }) => {
-      assert.equal(calls.length, 1); assert.equal(node("live-recover").disabled, false);
-      assert.equal(node("live-final").textContent, ""); await click("live-recover");
+test("reload restores the existing result by GET without a manual recovery click", async () => {
+  await withApp([response(session({ last_ticket: ticket })), response(envelope())],
+    async ({ node, calls }) => {
+      assert.equal(calls.length, 2); assert.equal(node("live-recover").disabled, false);
       assert.equal(node("live-final").textContent, final().response_text); assert.ok(calls.every((call) => call.method === "GET"));
     });
 });
@@ -172,7 +187,8 @@ for (const action of ["stop", "disconnect", "pagehide", "bfcache"]) {
     const gate = deferred();
     const responses = [response(session()), response(envelope("issued"), 201), response(envelope("running"), 202), () => gate.promise];
     if (action === "disconnect") responses.push(response({ status: "disconnected" }));
-    if (action === "bfcache") responses.push(response(session({ last_ticket: ticket })));
+    if (action === "bfcache") responses.push(response(session({ last_ticket: ticket })),
+      response(envelope("failed", { error_code: "analysis_expired" })));
     await withApp(responses, async ({ node, calls, submit, click, page }) => {
       const pending = submit(); await flush(); const prior = calls.at(-1);
       if (action === "stop") await click("live-stop");
@@ -185,7 +201,7 @@ for (const action of ["stop", "disconnect", "pagehide", "bfcache"]) {
       gate.resolve(response(envelope())); await pending; assert.equal(node("live-final").textContent, "");
       if (action === "bfcache") {
         await page("pageshow", true); await flush(); assert.equal(node("live-recover").disabled, false);
-        assert.equal(node("live-final").textContent, ""); assert.equal(calls.at(-1).url, "/api/session");
+        assert.equal(node("live-final").textContent, ""); assert.equal(calls.at(-1).url, "/api/results/" + ticket);
       }
     });
   });
@@ -322,11 +338,9 @@ for (const [status, evidenceMode, expected] of [
     const value = final({ generative_status: status, generative_evidence_mode: evidenceMode,
       generative_error_code: status === "accepted" ? null : "scope_denied",
       generative_analysis_characters: status === "accepted" ? 1 : 0 });
-    await withApp([response(session({ last_ticket: ticket })), response(session({ last_ticket: ticket })),
+    await withApp([response(session({ last_ticket: ticket })),
       response(envelope("completed", { schema_version: "jarvis-local-analysis-v2", result: value }))],
-    async ({ node, calls, click }) => {
-      assert.equal(node("live-context-model").textContent, "Não informado pelo host");
-      await click("live-recover");
+    async ({ node, calls }) => {
       assert.equal(node("live-context-model").textContent, expected);
       assert.equal(node("live-context-memory").textContent, "Final canônica recebida");
       assert.equal(node("live-title").textContent, "Aqui está sua resposta");

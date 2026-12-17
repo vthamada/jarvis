@@ -179,6 +179,10 @@ class FixtureHttpReader:
         except (OSError, ValueError, UnicodeError):
             return FixtureObservation("refused", "transport_unavailable")
 
+    def _send(self, connection: socket.socket, request: bytes, cancel: threading.Event | None):
+        """Single dispatch boundary; the opt-in supervisor fences this against takeover."""
+        connection.sendall(request)
+
     def _read(self, cancel: threading.Event | None) -> FixtureObservation:
         port, path = _target(self.scope.url)
         limits = self.limits
@@ -207,7 +211,7 @@ class FixtureHttpReader:
                 "Accept: text/plain, text/html\r\nConnection: close\r\n\r\n"
             ).encode("ascii")
             try:
-                connection.sendall(request)
+                self._send(connection, request, cancel)
             except TimeoutError:
                 check()
                 raise _Refused("timeout") from None

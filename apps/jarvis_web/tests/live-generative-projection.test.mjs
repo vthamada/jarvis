@@ -241,7 +241,8 @@ test("interoperates with actual readonly Python MB229 _literal renderer", async 
   const interpreter = process.platform === "win32" ? root + ".venv/Scripts/python.exe" : "python3";
   const executed = spawnSync(interpreter, ["-c", command], { cwd: root,
     input: JSON.stringify(candidate), encoding: "utf8", timeout: 10000 });
-  assert.equal(executed.status, 0, executed.stderr);
+  assert.equal(executed.status, 0, JSON.stringify({ errorCode: executed.error?.code ?? null,
+    signal: executed.signal, stderr: executed.stderr }));
   const [analysis, assumptions] = JSON.parse(executed.stdout);
   assert.equal(analysis, literal(candidate.analysis)); assert.deepEqual(assumptions, candidate.assumptions.map(literal));
   const data = result(candidate); assert.equal((await projectGenerativeResult(data)).analysis, candidate.analysis);

@@ -87,6 +87,22 @@ def build_doctor_report(
     )
 
 
+def render_doctor_compact(report: DoctorReport) -> str:
+    """Single-screen compact summary for rapid operator checks."""
+    badge = {"healthy": "OK", "degraded": "WARN", "failed": "FAIL"}.get(
+        report.status, report.status
+    )
+    header = (
+        f"JARVIS status: {badge} ({report.status}) | "
+        f"passed={report.passed_count} warnings={report.warning_count} failed={report.failed_count}"
+    )
+    rows = [
+        f"  [{check.status.upper():7s}] {check.check_id}: {check.summary}"
+        for check in report.checks
+    ]
+    return "\n".join([header, *rows])
+
+
 def render_doctor_report(report: DoctorReport) -> str:
     lines = [
         "doctor=read_only",

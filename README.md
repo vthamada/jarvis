@@ -1,5 +1,40 @@
 # JARVIS
 
+Navegação: [índice da documentação](docs/README.md).
+
+Novo recorte: [chat coletivo com @menções e repasses explícitos](docs/operations/web-group-chat.md),
+mantendo Core, memória compartilhada do grupo e ferramentas. Sem broadcast ou
+delegação automática por texto gerado; validação e limites atuais no HANDOFF.
+
+Novo recorte opt-in: [criar agentes e configurar grupos na Web UI](docs/operations/web-agent-profiles.md),
+preservando Core, memória e ferramentas. Grupos ainda não executam conversas
+coletivas automaticamente; estado de validação e limites no [HANDOFF](HANDOFF.md).
+
+Continuidade atual: [histórico navegável e conversas após reinício](docs/operations/durable-local-conversations.md),
+em workspace explícito, sem copiar a memória canônica. Verificação integrada e
+gate standard aprovados; estado e limites atuais no [HANDOFF](HANDOFF.md). Os registros abaixo
+são históricos e não substituem o handoff mais recente.
+
+Registro histórico (25/10): [agentes persistentes, grupos e comunicação](docs/implementation/persistent-agents-and-groups-plan-2026-10-24.md),
+com [operação local](docs/operations/persistent-agents-and-groups.md).
+Fundação, bindings e projeção de memória por agente verificados localmente;
+standard12263passed/124skipped em25/10. Qualidade real de conversa ainda reprovada:
+Qwen negou informação presente e OAuth foi recusado por MIME ausente. Não equivale
+a colaboração autônoma ou grupos Web. [Provedores e conexões](docs/operations/provider-options-2026-10-17.md).
+
+Registro Hermes (20/10): [replay de contexto e comparação com memória](docs/operations/hermes-context-comparison-2026-10-20.md).
+Opt-in, sem substituir o Core. Gate aprovado; piloto real parcial, sem memória
+comprovada ou vantagem demonstrada. Resultados e próximos recortes no runbook.
+
+Direção ativa de composição tecnológica, explicitada em 2026-10-20:
+[visão canônica](documento_mestre_jarvis.md#31-composição-tecnológica-orientada-a-resultados--direção-2026-10-20),
+[estratégia e critérios de evidência](docs/architecture/technology-absorption-order.md)
+e [próximo recorte na fila única](docs/implementation/execution-backlog.md).
+Reuso efetivo de código é candidato preferencial quando reduzir custo total;
+nenhuma integração ou superioridade é declarada apenas por essa diretriz.
+As notas de baseline abaixo preservam o histórico; para maturidade atual, ver
+o [inventário de produto](docs/operations/product-readiness-report.md).
+
 Leitura atual pos-`MB-152`:
 
 - o baseline funcional avancou ate o ciclo governado `usar -> registrar ->

@@ -410,8 +410,21 @@ class LocalFixtureMcpClient:
                     await process.stdin.wait_closed()
                 except (OSError, RuntimeError):
                     pass
-        if self._directory is not None:
-            self._directory.cleanup()
-            self._directory = None
+        # As in the readiness client, Windows may briefly retain the child's
+        # cwd after exit. Only retry removal of this exact owned directory.
+        for delay in (0.025, 0.05, 0.1, 0.2, None):
+            directory = self._directory
+            if directory is None:
+                break
+            try:
+                directory.cleanup()
+            except PermissionError as error:
+                if (delay is None or getattr(error, "winerror", None) != 32
+                        or error.filename != directory.name):
+                    raise
+                await asyncio.sleep(delay)
+            else:
+                self._directory = None
+                break
         if not self._events or self._events[-1].stage != "close":
             self._event("close", "completed")

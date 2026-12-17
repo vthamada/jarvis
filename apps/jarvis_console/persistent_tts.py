@@ -50,6 +50,11 @@ class LocalFinalTtsConfig:
     transcript_confirmed: bool = False
     seed: int | None = None
     batch_mode: bool = False
+    # Explicit batch-local conditioning reuse; not a resident worker or streaming.
+    reuse_voice_prompt: bool = False
+    # Host-only admission snapshot; zero preserves the existing opt-in behavior.
+    # This is not a reservation, in-flight monitor or guarantee against OOM.
+    minimum_available_ram_bytes: int = 0
 
 
 @dataclass(frozen=True)
@@ -112,6 +117,13 @@ def validate_local_tts_config(config: LocalFinalTtsConfig) -> None:
             raise ValueError("invalid_engine_or_device")
         if type(config.batch_mode) is not bool:
             raise ValueError("invalid_batch_mode")
+        if type(config.reuse_voice_prompt) is not bool:
+            raise ValueError("invalid_voice_prompt_reuse_flag")
+        if config.reuse_voice_prompt and (config.engine != "qwen3_tts" or not config.batch_mode):
+            raise ValueError("voice_prompt_reuse_requires_qwen_batch")
+        if (type(config.minimum_available_ram_bytes) is not int
+                or not 0 <= config.minimum_available_ram_bytes < 2**63):
+            raise ValueError("invalid_available_memory_threshold")
         for path in (config.reference_path, config.model_dir, config.python_executable,
                      config.workspace_root):
             _local_path_syntax(path)
@@ -166,10 +178,46 @@ def _readonly_temp_base() -> Path:
     raise ValueError("local_tts_temp_unavailable")
 
 
+def _available_physical_memory_bytes() -> int:
+    """Read only the host counter, without SDK/model imports or subprocesses."""
+    if os.name == "nt":
+        import ctypes
+
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [("length", ctypes.c_uint32), ("load", ctypes.c_uint32)] + [
+                (name, ctypes.c_uint64) for name in (
+                    "total", "available", "page_total", "page_available",
+                    "virtual_total", "virtual_available", "extended",
+                )
+            ]
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        read = kernel.GlobalMemoryStatusEx
+        read.argtypes = [ctypes.POINTER(MemoryStatus)]
+        read.restype = ctypes.c_int32
+        status = MemoryStatus()
+        status.length = ctypes.sizeof(status)
+        if not read(ctypes.byref(status)):
+            raise OSError("available_memory_measurement_failed")
+        return int(status.available)
+    # sysconf is a read-only standard-library counter on supported POSIX hosts.
+    if not hasattr(os, "sysconf"):
+        raise OSError("available_memory_measurement_unavailable")
+    pages, size = os.sysconf("SC_AVPHYS_PAGES"), os.sysconf("SC_PAGE_SIZE")
+    if type(pages) is not int or type(size) is not int or pages < 0 or size <= 0:
+        raise OSError("available_memory_measurement_failed")
+    return pages * size
+
+
 def preflight_local_tts_config(config: LocalFinalTtsConfig) -> None:
     """Read-only preflight. No Core bootstrap, subprocess, or output is created."""
     validate_local_tts_config(config)
     try:
+        if config.minimum_available_ram_bytes:
+            available = _available_physical_memory_bytes()
+            if (type(available) is not int or not 0 <= available < 2**63
+                    or available < config.minimum_available_ram_bytes):
+                raise ValueError("available_memory_admission_refused")
         for path in (config.workspace_root, config.reference_path, config.model_dir,
                      config.python_executable, config.sdk_source_dir):
             if path is not None:
@@ -411,6 +459,7 @@ def speak_persisted_final(
         timeout = deadline - time.monotonic() if config.batch_mode else config.timeout_seconds
         if timeout <= 0:
             return finish("timed_out", "deadline_exceeded")
+        reuse_options = {"reuse_voice_prompt": True} if config.reuse_voice_prompt else {}
         lab = runner(
             engine=config.engine, authorized=True, reference_path=config.reference_path,
             text=final.text, model_dir=config.model_dir, python_executable=config.python_executable,
@@ -421,6 +470,7 @@ def speak_persisted_final(
             reference_duration_seconds=config.reference_duration_seconds,
             reference_transcript=config.reference_transcript,
             transcript_confirmed=config.transcript_confirmed, seed=config.seed, evidence_mode=mode,
+            **reuse_options,
         )
         if (not isinstance(lab, LabResult) or lab.engine != config.engine
                 or lab.evidence_mode != mode):

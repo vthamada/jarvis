@@ -10,6 +10,7 @@ from apps.jarvis_console import cli
 from apps.jarvis_console.bootstrap import ROOT
 from apps.jarvis_console.commands.doctor import (
     build_doctor_report,
+    render_doctor_compact,
     render_doctor_report,
 )
 
@@ -204,3 +205,26 @@ def test_cli_doctor_returns_runtime_error_for_invalid_store(
     assert captured.err == ""
     assert "status=failed" in captured.out
     assert "check_id=memory_store" in captured.out
+
+
+def test_cli_doctor_compact_renders_single_screen_summary(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    runtime_dir = tmp_path / "missing-runtime"
+    report = build_doctor_report(
+        root=ROOT,
+        runtime_dir=runtime_dir,
+        memory_db=runtime_dir / "memory.db",
+        evolution_db=runtime_dir / "evolution.db",
+        observability_db=runtime_dir / "observability.db",
+    )
+    compact = render_doctor_compact(report)
+    assert compact.startswith("JARVIS status: WARN (degraded)")
+    assert "[PASSED ]" in compact
+
+    exit_code = cli.main(["doctor", "--compact", "--runtime-dir", str(runtime_dir)])
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert captured.err == ""
+    assert "JARVIS status: WARN (degraded)" in captured.out

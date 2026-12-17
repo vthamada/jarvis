@@ -155,11 +155,10 @@ test("unavailable host shows fixed notice, no fallback or silent resend", async 
     assert.equal(node("live-final").textContent, "");
   });
 });
-test("reload v2 requires explicit recovery and sends no POST nor fresh consent", async () => {
-  await withApp([response(session({ last_ticket: ticket })), response(session({ last_ticket: ticket })), response(envelope())],
-    async ({ node, calls, click }) => {
-      assert.equal(calls.length, 1); assert.equal(node("live-generative-consent").checked, false);
-      assert.equal(node("live-final").textContent, ""); await click("live-recover");
+test("reload v2 restores by GET and sends no POST nor fresh consent", async () => {
+  await withApp([response(session({ last_ticket: ticket })), response(envelope())],
+    async ({ node, calls }) => {
+      assert.equal(calls.length, 2); assert.equal(node("live-generative-consent").checked, false);
       assert.equal(node("live-final").textContent, final().response_text); assert.ok(calls.every((call) => call.method === "GET"));
     });
 });
@@ -175,7 +174,8 @@ for (const action of ["stop", "pagehide", "disconnect", "bfcache"]) {
   test(`actual generative ${action} clears consent and fences late final without claiming rollback`, async () => {
     const gate = deferred(); const responses = [response(session()), response(envelope("issued"), 201), response(envelope("running"), 202), () => gate.promise];
     if (action === "disconnect") responses.push(response({ status: "disconnected" }));
-    if (action === "bfcache") responses.push(response(session({ last_ticket: ticket })));
+    if (action === "bfcache") responses.push(response(session({ last_ticket: ticket })),
+      response(envelope("failed", { error_code: "analysis_expired" })));
     await withApp(responses, async ({ node, calls, submit, click, page }) => {
       const pending = submit(true); await flush(); const signal = calls.at(-1).signal;
       node("live-generative-consent").checked = true;
@@ -186,7 +186,7 @@ for (const action of ["stop", "pagehide", "disconnect", "bfcache"]) {
       if (action === "stop") { assert.match(node("live-notice").textContent, /Core pode continuar/); assert.equal(node("live-recover").disabled, false); }
       if (action === "bfcache") {
         await page("pageshow", true); await flush(); assert.equal(node("live-generative-consent").checked, false);
-        assert.equal(calls.at(-1).url, "/api/session"); assert.equal(node("live-recover").disabled, false);
+        assert.equal(calls.at(-1).url, "/api/results/" + ticket); assert.equal(node("live-recover").disabled, false);
       }
     });
   });
