@@ -1,5 +1,8 @@
 # HANDOFF
 
+Etapa 3 da remodelagem: recorte local isolado, opções desligadas por
+padrão; ver [piloto de leitura](docs/operations/stage3-local-pilot.md).
+
 ## Publicação solicitada — 2026-10-20
 
 Operador autorizou commit e push de todas as54alterações pendentes para

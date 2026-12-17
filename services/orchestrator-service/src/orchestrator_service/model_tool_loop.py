@@ -10,17 +10,19 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 import time
 from dataclasses import asdict, dataclass, field, replace
 from threading import Event
 from typing import Callable
 
-from operational_service.adapters.local_report_reader import LocalReportReader
+from operational_service.adapters.local_report_reader import LocalReportReader, LocalReportReadError
 from synthesis_engine.generative_analysis import _SENSITIVE_INPUT
 
 from orchestrator_service.canonical_history import select_canonical_history
 from shared.model_inference import ModelInferencePort
 from shared.model_tool_loop import (
+    RequiredReportUnavailable,
     ToolAuthorization,
     ToolCall,
     ToolLoopContext,
@@ -49,6 +51,9 @@ class ModelToolLoopConfig:
     read_only_mission_pilot: bool = False
     preserve_partial_reports: bool = False
     local_real_validation: bool = False
+    # None preserves the stage-2 composition. An empty declaration means the
+    # host did not establish mandatory reports; it is not a keyword-derived list.
+    required_report_ids: tuple[str, ...] | None = field(default=None, repr=False)
 
     def __post_init__(self):
         for value in (self.model, self.expected_provider_id):
@@ -69,6 +74,15 @@ class ModelToolLoopConfig:
                 or type(self.preserve_partial_reports) is not bool
                 or type(self.local_real_validation) is not bool
                 or (self.preserve_partial_reports and not self.read_only_mission_pilot)
+                or (self.required_report_ids is not None and (
+                    not self.preserve_partial_reports
+                    or type(self.required_report_ids) is not tuple
+                    or len(self.required_report_ids) > 3
+                    or any(type(item) is not str or not re.fullmatch(
+                        r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", item,
+                    ) for item in self.required_report_ids)
+                    or len(set(self.required_report_ids)) != len(self.required_report_ids)
+                ))
                 or (self.read_only_mission_pilot
                     and (self.expected_evidence_mode != (
                              "live" if self.local_real_validation else "fixture"
@@ -101,6 +115,8 @@ def _config_binding(config):
     )
     if config.local_real_validation:
         baseline += ("local_real_validation",)
+    if config.required_report_ids is not None:
+        baseline += ("required_report_ids", config.required_report_ids)
     return (baseline + ("read_only_mission_pilot", config.preserve_partial_reports)
             if config.read_only_mission_pilot else baseline)
 
@@ -286,10 +302,17 @@ def run_core_tool_loop(core, config, contract, value, *, emit):
             # Consume before invoking the adapter. A failure is never retried by
             # this executor; the next turn requires a new normal Core request.
             consumed.add(fingerprint)
-            text = config.reader.read(
-                call.resource_id, cancellation=config.cancellation,
-                deadline_monotonic=execution_deadline,
-            )
+            try:
+                text = config.reader.read(
+                    call.resource_id, cancellation=config.cancellation,
+                    deadline_monotonic=execution_deadline,
+                )
+            except LocalReportReadError as exc:
+                if (config.required_report_ids is not None
+                        and call.resource_id in config.required_report_ids
+                        and exc.code in {"report_unavailable", "report_rejected"}):
+                    raise RequiredReportUnavailable from None
+                raise
             if (not eligible() or type(text) is not str or not text.strip()
                     or len(text.encode("utf-8", errors="strict")) > 8192
                     or _SENSITIVE_INPUT.search(text)):
@@ -314,6 +337,7 @@ def run_core_tool_loop(core, config, contract, value, *, emit):
             max_tool_calls=config.max_tool_calls,
             cancellation=config.cancellation, clock=config.clock,
             preserve_partial_reports=config.preserve_partial_reports,
+            required_report_ids=config.required_report_ids,
         )
         if not eligible():
             return ToolLoopOutcome(status="refused", error_code="context_changed"), None
@@ -324,7 +348,9 @@ def run_core_tool_loop(core, config, contract, value, *, emit):
         if config.read_only_mission_pilot and outcome.status == "completed":
             # The selected reports are the required inputs of this pilot, not
             # proof of a complete answer just because the model emitted a final.
-            if {item.resource_id for item in outcome.observations} != set(context.resource_ids):
+            observed_resources = {item.resource_id for item in outcome.observations}
+            if (config.required_report_ids is None
+                    and observed_resources != set(context.resource_ids)):
                 return ToolLoopOutcome(status="refused", error_code="report_coverage_missing"), None
             outcome = replace(outcome, analysis=(
                 "Rascunho, sem envio ou publicação. " + outcome.analysis

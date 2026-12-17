@@ -549,7 +549,9 @@ class SynthesisEngine:
             return reject(outcome.error_code, outcome.status)
         if (outcome.status == "partial" and (
                 outcome.evidence_mode not in {"fixture", "live"}
-                or outcome.error_code != "required_report_not_authorized")):
+                or outcome.error_code not in {
+                    "required_report_not_authorized", "required_report_coverage_incomplete",
+                })):
             return reject("invalid_outcome")
 
         def publication_refusal():

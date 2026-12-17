@@ -143,6 +143,10 @@ class ToolLoopOutcome:
     citations: tuple[ToolCitation, ...] = field(default=(), repr=False)
 
 
+class RequiredReportUnavailable(Exception):
+    """Host-confirmed unavailability after the read authorization, not a grant."""
+
+
 class _Stop(Exception):
     def __init__(self, code: str, status: str = "refused") -> None:
         super().__init__(code)
@@ -363,11 +367,19 @@ def _phase_instructions(*, can_finish: bool, can_read: bool, with_history: bool)
     )
 
 
-def _confirmed_partial(observations, mode):
+def _confirmed_partial(observations, mode, *, coverage=False):
     """Render only observed text; do not re-infer or expose a rejected resource ID."""
     citations = tuple(
         ToolCitation(item.call_id, item.text.strip()[:512].rstrip()) for item in observations
     )
+    if coverage:
+        return ToolLoopOutcome(
+            "partial", "required_report_coverage_incomplete", mode, tuple(observations),
+            "Resultado parcial: há uma lacuna; nem toda fonte requerida pôde ser verificada. "
+            "Não é possível concluir o pedido integralmente. Nenhum envio ou publicação "
+            "foi realizado. Evidência verificada: " + " | ".join(c.quote for c in citations),
+            citations,
+        )
     return ToolLoopOutcome(
         "partial", "required_report_not_authorized", mode, tuple(observations),
         "Resultado parcial: uma fonte solicitada não foi autorizada. "
@@ -393,6 +405,7 @@ def run_tool_loop(
     cancellation: Event | None = None,
     clock: Callable[[], float] = time.monotonic,
     preserve_partial_reports: bool = False,
+    required_report_ids: tuple[str, ...] | None = None,
 ) -> ToolLoopOutcome:
     """Coordinate proposals; explicit checked opt-in retains authorized partial evidence."""
     mode = (
@@ -428,6 +441,13 @@ def run_tool_loop(
             or (cancellation is not None and not isinstance(cancellation, Event))
             or type(preserve_partial_reports) is not bool
             or (preserve_partial_reports and mode not in {"fixture", "live"})
+            or (required_report_ids is not None and (
+                not preserve_partial_reports
+                or type(required_report_ids) is not tuple
+                or len(required_report_ids) > 3
+                or any(not _identifier(item) for item in required_report_ids)
+                or len(set(required_report_ids)) != len(required_report_ids)
+            ))
         ):
             raise _Stop("invalid_configuration")
         controls = _Controls(timeout_seconds, clock, cancellation, eligible)
@@ -441,6 +461,13 @@ def run_tool_loop(
             if not unchanged:
                 raise _Stop("context_binding_changed")
             return remaining
+
+        def finish_partial(*, coverage: bool):
+            guard()
+            partial = _confirmed_partial(observations, mode, coverage=coverage)
+            event("finished", status=partial.status, error_code=partial.error_code)
+            guard()
+            return partial
 
         guard()
         event("started", evidence_mode=mode)
@@ -500,8 +527,17 @@ def run_tool_loop(
             value = _parse(result.text)
             guard()
             if value["kind"] == "final":
+                if required_report_ids and observations and not set(
+                    required_report_ids
+                ).issubset(item.resource_id for item in observations):
+                    return finish_partial(coverage=True)
                 analysis, citations = _final(value, observations, max_tool_calls)
                 guard()
+                if required_report_ids is not None:
+                    cited = {item.call_id for item in citations}
+                    supported = {item.resource_id for item in observations if item.call_id in cited}
+                    if not set(required_report_ids).issubset(supported):
+                        return finish_partial(coverage=True)
                 event("finished", status="completed", citation_count=len(citations))
                 guard()
                 return ToolLoopOutcome("completed", None, mode, tuple(observations),
@@ -513,11 +549,9 @@ def run_tool_loop(
                 raise _Stop("tool_call_limit")
             if context.resource_ids and call.resource_id not in context.resource_ids:
                 if preserve_partial_reports and observations:
-                    guard()
-                    partial = _confirmed_partial(observations, mode)
-                    event("finished", status=partial.status, error_code=partial.error_code)
-                    guard()
-                    return partial
+                    return finish_partial(coverage=(
+                        required_report_ids is not None and call.resource_id in required_report_ids
+                    ))
                 raise _Stop("resource_not_selected")
             fingerprint = call_fingerprint(context, call)
             seen.add(call.call_id)
@@ -536,6 +570,9 @@ def run_tool_loop(
                 }:
                     raise _Stop("invalid_authorization")
                 if current.decision != "allow":
+                    if (observations and required_report_ids is not None
+                            and call.resource_id in required_report_ids):
+                        return finish_partial(coverage=True)
                     raise _Stop("authorization_blocked" if current.decision == "block"
                                 else "authorization_deferred")
                 if (
@@ -555,6 +592,11 @@ def run_tool_loop(
                 raise _Stop("authorization_changed")
             try:
                 observation = execute(call, approval)
+            except RequiredReportUnavailable:
+                if (observations and required_report_ids is not None
+                        and call.resource_id in required_report_ids):
+                    return finish_partial(coverage=True)
+                raise _Stop("required_report_unavailable", "failed") from None
             except Exception:
                 raise _Stop("tool_execution_failed", "failed") from None
             guard()
