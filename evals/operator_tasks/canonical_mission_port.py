@@ -11,7 +11,7 @@ import json
 import math
 import stat
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event
@@ -30,6 +30,7 @@ from shared.reviewed_knowledge import (
 from shared.types import ChannelType, InputType, PermissionDecision, RequestId, SessionId
 
 from .corpus import Source
+from .mission_grader import seal_canonical_product
 from .runner import Binding, ExecutionRequest, ExecutionResult, _identifier
 
 ensure_src_paths()
@@ -40,6 +41,23 @@ from synthesis_engine.engine import SynthesisEngine  # noqa: E402
 from synthesis_engine.generative_analysis import _SENSITIVE_INPUT  # noqa: E402
 
 _MODES = {"fixture": "fixture", "injected_transport": "injected_transport", "live": "model_real"}
+
+
+class _ProductOnlyPort:
+    """Change the response contract, not the user's text, source data or authority."""
+
+    def __init__(self, inner):
+        self._inner = inner
+
+    def infer(self, request, *, cancellation=None):
+        instructions = (
+            request.instructions + " For this evaluation, analysis must encode only the "
+            "product object with keys kind,draft,facts,citations,order,artifact. Do not echo "
+            "the legacy outer binding/status/product envelope or invent execution evidence. "
+            "The host supplies correlation metadata after verifying the canonical turn."
+        )
+        return self._inner.infer(replace(request, instructions=instructions),
+                                 cancellation=cancellation)
 
 
 def _request_data(request):
@@ -105,16 +123,22 @@ class CanonicalMissionTaskPort:
 
     def __init__(self, runtime_root: Path, *, authorized=False, inference_port=None, model=None,
                  provider_id="fixture", inference_evidence_mode="fixture", cancellation=None,
-                 clock=time.monotonic, core_factory=_isolated_core):
+                 clock=time.monotonic, core_factory=_isolated_core, bind_canonical_product=False):
         if (type(authorized) is not bool or not isinstance(runtime_root, Path)
                 or not runtime_root.is_absolute() or not callable(clock)
                 or not callable(core_factory) or (inference_port is None) != (model is None)
                 or inference_evidence_mode not in _MODES
+                or type(bind_canonical_product) is not bool
+                or (bind_canonical_product and inference_port is None)
                 or (cancellation is not None and not isinstance(cancellation, Event))):
             raise ValueError("invalid_canonical_mission_port")
         self.evidence_mode = _MODES[inference_evidence_mode] if inference_port else "core_local"
         self._root, self._authorized, self._factory = runtime_root, authorized, core_factory
-        self._inference, self._model, self._provider = inference_port, model, provider_id
+        self._inference = (
+            _ProductOnlyPort(inference_port) if bind_canonical_product else inference_port
+        )
+        self._model, self._provider = model, provider_id
+        self._bind_product = bind_canonical_product
         self._inference_mode, self._cancellation = inference_evidence_mode, cancellation
         self._clock = clock
         self._turns = self._verified = 0
@@ -132,14 +156,15 @@ class CanonicalMissionTaskPort:
                 "answer_repair": False, "operation_authority": False,
                 "source_routing": "request_bound_reviewed_bundle",
                 "source_bundle_character_limit": MAX_QUOTE_CHARACTERS,
-                "projection": "canonical_unverified_analysis" if self._inference
-                else "canonical_full_text"}
+                "projection": ("host_bound_canonical_product" if self._bind_product
+                               else "canonical_unverified_analysis" if self._inference
+                               else "canonical_full_text")}
 
     def execute(self, request):
         if self._authorized is not True:
             raise ValueError("canonical_mission_opt_in_required")
         text, bundle = _request_data(request)
-        binding = request.binding
+        binding = Binding(**asdict(request.binding)) if self._bind_product else request.binding
         now = self._clock()
         if (type(request.deadline) not in {int, float} or not math.isfinite(request.deadline)
                 or type(now) not in {int, float} or not math.isfinite(now)
@@ -252,8 +277,14 @@ class CanonicalMissionTaskPort:
             if (type(finished) not in {int, float} or not now <= finished < request.deadline
                     or (self._cancellation and self._cancellation.is_set())):
                 raise ValueError("canonical_mission_deadline_exceeded")
+            if self._bind_product:
+                if request.binding != binding:
+                    raise ValueError("canonical_mission_result_refused")
+                payload = seal_canonical_product(binding, candidate)
+            else:
+                payload = candidate.encode("utf-8")
             self._last = "canonical_product_submitted_for_grading"
-            return ExecutionResult(binding, "completed", candidate.encode("utf-8"))
+            return ExecutionResult(binding, "completed", payload)
         except KeyboardInterrupt:
             self._last = "canonical_mission_interrupted"
             raise

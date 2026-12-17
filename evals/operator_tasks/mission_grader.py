@@ -129,6 +129,29 @@ def _decode(payload):
                                      order, artifact)
 
 
+def seal_canonical_product(binding: Binding, product_text: str) -> bytes:
+    """Attach correlation to the exact observed product; do not repair or grade it.
+
+    Only the trusted port calls this, after checking request, subject, session
+    and the canonical readback. An echoed envelope is not a product and fails
+    shape validation; neither facts nor effect evidence can be filled here.
+    """
+    if (type(binding) is not Binding or type(product_text) is not str
+            or not 1 <= len(product_text) <= MAX_OUTPUT_BYTES):
+        _refuse()
+    envelope = json.dumps(asdict(binding), ensure_ascii=True, separators=(",", ":"))
+    payload = (
+        '{"binding":' + envelope + ',"status":"completed","product":' + product_text + "}"
+    ).encode("utf-8")
+    # A whole independent JSON product is required; never allow its bytes to
+    # escape into the host-owned envelope, even if the combined JSON parses.
+    item = _json(product_text)
+    if type(item) is not dict:
+        _refuse()
+    _decode(payload)
+    return payload
+
+
 def _artifact_matches(mission, artifact):
     expected = mission.artifact_oracle
     if expected is None:
