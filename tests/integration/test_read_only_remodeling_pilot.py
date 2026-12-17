@@ -212,7 +212,7 @@ def test_partial_is_a_separate_opt_in_and_never_reads_unselected_source(tmp_path
     assert before_data["model_tool_loop_error_code"] == "resource_not_selected"
     assert before_data["model_tool_loop_observation_count"] == 0
     assert data["model_tool_loop_status"] == "partial"
-    assert data["model_tool_loop_error_code"] == "required_report_not_authorized"
+    assert data["model_tool_loop_error_code"] == "report_not_authorized"
     assert data["model_tool_loop_observation_count"] == 1
     assert before_reads == reads == ["documentation"] and len(port.requests) == 2
     assert annex(response, "Selected report: ") == ["documentation"]

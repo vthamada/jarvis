@@ -22,7 +22,6 @@ from synthesis_engine.generative_analysis import _SENSITIVE_INPUT
 from orchestrator_service.canonical_history import select_canonical_history
 from shared.model_inference import ModelInferencePort
 from shared.model_tool_loop import (
-    FINAL_SYNTHESIS_RESERVE_SECONDS,
     RequiredReportUnavailable,
     ToolAuthorization,
     ToolCall,
@@ -33,6 +32,32 @@ from shared.model_tool_loop import (
     run_tool_loop,
 )
 from shared.types import ChannelType, InputType, PermissionDecision
+
+
+@dataclass(frozen=True)
+class ReportCoverageContract:
+    """Explicit host declaration, scoped to exactly one request and session."""
+
+    request_id: str
+    session_id: str
+    required_report_ids: tuple[str, ...]
+
+    def __post_init__(self):
+        if (
+            any(type(value) is not str or not re.fullmatch(
+                r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}", value,
+            ) for value in (self.request_id, self.session_id))
+            or type(self.required_report_ids) is not tuple
+            or len(self.required_report_ids) > 3
+            or any(type(item) is not str or not re.fullmatch(
+                r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", item,
+            ) for item in self.required_report_ids)
+            or len(set(self.required_report_ids)) != len(self.required_report_ids)
+        ):
+            raise ValueError("invalid_report_coverage_contract")
+
+    def binding(self):
+        return self.request_id, self.session_id, self.required_report_ids
 
 
 @dataclass(frozen=True)
@@ -52,12 +77,13 @@ class ModelToolLoopConfig:
     read_only_mission_pilot: bool = False
     preserve_partial_reports: bool = False
     local_real_validation: bool = False
-    # None preserves the stage-2 composition. An empty declaration means the
-    # host did not establish mandatory reports; it is not a keyword-derived list.
-    required_report_ids: tuple[str, ...] | None = field(default=None, repr=False)
-    reserve_final_synthesis: bool = False
+    report_coverage: ReportCoverageContract | None = field(default=None, repr=False)
 
     def __post_init__(self):
+        if self.report_coverage is not None:
+            if type(self.report_coverage) is not ReportCoverageContract:
+                raise ValueError("invalid_report_coverage_contract")
+            self.report_coverage.__post_init__()
         for value in (self.model, self.expected_provider_id):
             if (type(value) is not str or not 1 <= len(value) <= 160
                     or any(not 33 <= ord(c) <= 126 for c in value)):
@@ -76,22 +102,7 @@ class ModelToolLoopConfig:
                 or type(self.preserve_partial_reports) is not bool
                 or type(self.local_real_validation) is not bool
                 or (self.preserve_partial_reports and not self.read_only_mission_pilot)
-                or (self.required_report_ids is not None and (
-                    not self.preserve_partial_reports
-                    or type(self.required_report_ids) is not tuple
-                    or len(self.required_report_ids) > 3
-                    or any(type(item) is not str or not re.fullmatch(
-                        r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", item,
-                    ) for item in self.required_report_ids)
-                    or len(set(self.required_report_ids)) != len(self.required_report_ids)
-                ))
-                or type(self.reserve_final_synthesis) is not bool
-                or (self.reserve_final_synthesis and (
-                    not self.required_report_ids
-                    or not 1 <= len(set(self.required_report_ids) & set(self.reader.resource_ids))
-                    <= self.max_tool_calls
-                    or self.timeout_seconds <= FINAL_SYNTHESIS_RESERVE_SECONDS
-                ))
+                or (self.report_coverage is not None and not self.preserve_partial_reports)
                 or (self.read_only_mission_pilot
                     and (self.expected_evidence_mode != (
                              "live" if self.local_real_validation else "fixture"
@@ -124,10 +135,8 @@ def _config_binding(config):
     )
     if config.local_real_validation:
         baseline += ("local_real_validation",)
-    if config.required_report_ids is not None:
-        baseline += ("required_report_ids", config.required_report_ids)
-    if config.reserve_final_synthesis:
-        baseline += ("reserve_final_synthesis",)
+    if config.report_coverage is not None:
+        baseline += ("report_coverage", config.report_coverage.binding())
     return (baseline + ("read_only_mission_pilot", config.preserve_partial_reports)
             if config.read_only_mission_pilot else baseline)
 
@@ -186,6 +195,12 @@ def run_core_tool_loop(core, config, contract, value, *, emit):
         if _SENSITIVE_INPUT.search(contract.content):
             return ToolLoopOutcome(status="refused", error_code="input_sensitive"), None
         configuration = _config_binding(config)
+        coverage = config.report_coverage
+        required_report_ids = (
+            coverage.required_report_ids if coverage is not None and
+            (coverage.request_id, coverage.session_id) ==
+            (str(contract.request_id), str(contract.session_id)) else None
+        )
         execution_deadline = time.monotonic() + config.timeout_seconds
         engine, governance = core.synthesis_engine, core.governance_service
         memory, repository = core.memory_service, core.memory_service.repository
@@ -302,9 +317,6 @@ def run_core_tool_loop(core, config, contract, value, *, emit):
             return ToolAuthorization(decision.value, fingerprint)
 
         consumed = set()
-        read_deadline = execution_deadline - (
-            FINAL_SYNTHESIS_RESERVE_SECONDS if config.reserve_final_synthesis else 0
-        )
 
         def execute(call: ToolCall, authorization: ToolAuthorization):
             fingerprint = call_fingerprint(context, call)
@@ -319,13 +331,12 @@ def run_core_tool_loop(core, config, contract, value, *, emit):
             try:
                 text = config.reader.read(
                     call.resource_id, cancellation=config.cancellation,
-                    deadline_monotonic=read_deadline,
+                    deadline_monotonic=execution_deadline,
                 )
             except LocalReportReadError as exc:
-                if (config.required_report_ids is not None
-                        and call.resource_id in config.required_report_ids
-                        and (exc.code in {"report_unavailable", "report_rejected"}
-                             or (exc.code == "expired" and config.reserve_final_synthesis))):
+                if (required_report_ids is not None
+                        and call.resource_id in required_report_ids
+                        and exc.code in {"report_unavailable", "report_rejected"}):
                     raise RequiredReportUnavailable from None
                 raise
             if (not eligible() or type(text) is not str or not text.strip()
@@ -352,8 +363,7 @@ def run_core_tool_loop(core, config, contract, value, *, emit):
             max_tool_calls=config.max_tool_calls,
             cancellation=config.cancellation, clock=config.clock,
             preserve_partial_reports=config.preserve_partial_reports,
-            required_report_ids=config.required_report_ids,
-            reserve_final_synthesis=config.reserve_final_synthesis,
+            required_report_ids=required_report_ids,
         )
         if not eligible():
             return ToolLoopOutcome(status="refused", error_code="context_changed"), None
@@ -362,12 +372,6 @@ def run_core_tool_loop(core, config, contract, value, *, emit):
                      or any(_SENSITIVE_INPUT.search(c.quote) for c in outcome.citations))):
             return ToolLoopOutcome(status="refused", error_code="output_sensitive"), None
         if config.read_only_mission_pilot and outcome.status == "completed":
-            # The selected reports are the required inputs of this pilot, not
-            # proof of a complete answer just because the model emitted a final.
-            observed_resources = {item.resource_id for item in outcome.observations}
-            if (config.required_report_ids is None
-                    and observed_resources != set(context.resource_ids)):
-                return ToolLoopOutcome(status="refused", error_code="report_coverage_missing"), None
             outcome = replace(outcome, analysis=(
                 "Rascunho, sem envio ou publicação. " + outcome.analysis
             ))

@@ -550,7 +550,7 @@ class SynthesisEngine:
         if (outcome.status == "partial" and (
                 outcome.evidence_mode not in {"fixture", "live"}
                 or outcome.error_code not in {
-                    "required_report_not_authorized", "required_report_coverage_incomplete",
+                    "report_not_authorized", "required_report_coverage_incomplete",
                 })):
             return reject("invalid_outcome")
 

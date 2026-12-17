@@ -1,6 +1,7 @@
 # HANDOFF
 
-Etapa 3 da remodelagem: recorte local isolado, opções desligadas por
+Etapa 4 da remodelagem: cobertura revisada em recorte isolado, sem
+reserva e com contrato explícito por tarefa. Opções desligadas por
 padrão; ver [piloto de leitura](docs/operations/stage3-local-pilot.md).
 
 ## Publicação solicitada — 2026-10-20

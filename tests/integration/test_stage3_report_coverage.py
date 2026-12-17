@@ -6,7 +6,7 @@ from threading import Event
 
 import pytest
 from operational_service.adapters.local_report_reader import LocalReportReader
-from orchestrator_service.model_tool_loop import ModelToolLoopConfig
+from orchestrator_service.model_tool_loop import ModelToolLoopConfig, ReportCoverageContract
 from test_model_tool_loop_core import (
     _annex_values,
     _assert_no_authority,
@@ -66,6 +66,21 @@ def final(analysis, *reports):
             _tool("alpha", "read-alpha"),
             final("Confirmei a entrada de 9 caixas.", ("alpha", ALPHA)),
         ), ("alpha",), (ALPHA,), "completed", "Confirmei a entrada de 9 caixas."),
+        ("open-no-contract", None, (
+            _tool("alpha", "read-alpha"),
+            final("Confirmei a entrada de 9 caixas.", ("alpha", ALPHA)),
+        ), ("alpha",), (ALPHA,), "completed", "Confirmei a entrada de 9 caixas."),
+        ("open-other-request", ("alpha", "beta"), (
+            _tool("alpha", "read-alpha"),
+            final("Confirmei a entrada de 9 caixas.", ("alpha", ALPHA)),
+        ), ("alpha",), (ALPHA,), "completed", "Confirmei a entrada de 9 caixas."),
+        ("open-other-session", ("alpha", "beta"), (
+            _tool("alpha", "read-alpha"),
+            final("Confirmei a entrada de 9 caixas.", ("alpha", ALPHA)),
+        ), ("alpha",), (ALPHA,), "completed", "Confirmei a entrada de 9 caixas."),
+        ("no-evidence-final", ("alpha", "beta"), (
+            final("Pedido todo cumprido."),
+        ), (), (), "refused", ""),
         ("timeout-before-evidence", ("alpha", "beta"), (
             _tool("alpha", "read-alpha"),
         ), (), (), "timed_out", ""),
@@ -105,15 +120,20 @@ def test_coverage_through_native_synthesis_and_restart(
             cancelled.set()
 
     port = _ScriptedPort(proposals, after_infer=after_proposal)
+    query = "Confirme a entrada." if case.startswith("open-") or case == "optional" else GOAL
+    contract = replace(_contract("coverage-stage3", query), channel=ChannelType.CONSOLE)
+    scope = None if required is None else ReportCoverageContract(
+        "previous-request" if case == "open-other-request" else str(contract.request_id),
+        "other-session" if case == "open-other-session" else str(contract.session_id),
+        required,
+    )
     config = ModelToolLoopConfig(
         port, "stage3-fixture", reader, read_only_mission_pilot=True,
         preserve_partial_reports=True, clock=lambda: time[0], cancellation=cancelled,
-        timeout_seconds=85, max_tool_calls=2, required_report_ids=required,
+        timeout_seconds=85, max_tool_calls=2, report_coverage=scope,
     )
     runtime = tmp_path / "runtime"
     core, _ = _configured_core(runtime, config, monkeypatch)
-    query = GOAL if case not in {"optional", "open-undeclared"} else "Confirme a entrada."
-    contract = replace(_contract("coverage-stage3", query), channel=ChannelType.CONSOLE)
 
     response = core.handle_input(contract)
     data = _payload(response)
