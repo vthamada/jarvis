@@ -63,6 +63,20 @@ def _version(value: int) -> None:
         raise JobStoreError("invalid_version")
 
 
+def _report_observation(status: str, observed_sha256: str) -> tuple[str, str]:
+    if (type(status) is not str or status not in {"baseline", "unchanged", "changed"}
+            or type(observed_sha256) is not str
+            or not re.fullmatch(r"[a-f0-9]{64}", observed_sha256)):
+        raise JobStoreError("invalid_report_change_observation")
+    return status, observed_sha256
+
+
+def _receipt_checksum(row: sqlite3.Row, observation: tuple[str, str]) -> str:
+    """Detect corruption or crossed jobs in a trusted ledger, not hostile database writers."""
+    binding = [row["job_id"], row["actor_ref"], row["session_ref"], row["approved_step_ref"]]
+    return hashlib.sha256(json.dumps([binding, observation]).encode("ascii")).hexdigest()
+
+
 @dataclass(frozen=True)
 class JobSpec:
     job_id: str
@@ -419,6 +433,47 @@ class SqliteJobStore:
         )
 
     def finish(self, claim: JobClaim, outcome: FixtureOutcome) -> JobSnapshot:
+        return self._finish(claim, outcome)
+
+    def finish_report_change(
+        self, claim: JobClaim, *, status: str, observed_sha256: str,
+    ) -> JobSnapshot:
+        """Commit one read-only observation in the same transaction as success."""
+        observation = _report_observation(status, observed_sha256)
+        return self._finish(claim, "succeeded", observation=observation)
+
+    def read_report_change_observation(
+        self, job_id: str, *, actor_ref: str, session_ref: str, approved_step_ref: str,
+    ) -> tuple[str, str] | None:
+        _ref(approved_step_ref)
+        with self._connection() as db:
+            row = self._row(db, job_id, actor_ref, session_ref)
+            if (row["task_ref"] != REPORT_CHANGE_TASK
+                    or row["approved_step_ref"] != approved_step_ref):
+                raise JobStoreError("report_change_binding_refused")
+            if row["status"] != "succeeded":
+                return None
+            if db.execute(
+                "SELECT 1 FROM sqlite_master "
+                "WHERE type='table' AND name='report_change_receipts_v1'"
+            ).fetchone() is None:
+                return None  # A legacy ledger has no authoritative observation.
+            saved = db.execute(
+                "SELECT status, observed_sha256, checksum FROM report_change_receipts_v1 "
+                "WHERE job_id=?",
+                (job_id,),
+            ).fetchone()
+            if saved is None:
+                return None
+            observation = _report_observation(saved["status"], saved["observed_sha256"])
+            if saved["checksum"] != _receipt_checksum(row, observation):
+                raise JobStoreError("invalid_report_change_observation")
+            return observation
+
+    def _finish(
+        self, claim: JobClaim, outcome: FixtureOutcome,
+        *, observation: tuple[str, str] | None = None,
+    ) -> JobSnapshot:
         if (
             not isinstance(claim, JobClaim)
             or not isinstance(outcome, str)
@@ -445,6 +500,20 @@ class SqliteJobStore:
                 raise JobStoreError("claim_conflict")
             if now >= row["lease_until"] or now >= row["deadline"]:
                 raise JobStoreError("claim_expired")
+            if observation is not None:
+                if row["task_ref"] != REPORT_CHANGE_TASK or outcome != "succeeded":
+                    raise JobStoreError("report_change_binding_refused")
+                db.execute("""CREATE TABLE IF NOT EXISTS report_change_receipts_v1 (
+                    job_id TEXT PRIMARY KEY NOT NULL, status TEXT NOT NULL,
+                    observed_sha256 TEXT NOT NULL, checksum TEXT NOT NULL
+                )""")
+                inserted = db.execute(
+                    """INSERT INTO report_change_receipts_v1
+                    (job_id, status, observed_sha256, checksum) VALUES (?, ?, ?, ?)""",
+                    (claim.job_id, *observation, _receipt_checksum(row, observation)),
+                )
+                if inserted.rowcount != 1:
+                    raise JobStoreError("storage_unavailable")
             db.execute(
                 """UPDATE fixture_jobs SET status=?, last_outcome=?, version=version+1,
                 worker_id=NULL, lease_until=NULL, updated_at=? WHERE job_id=? AND version=?""",

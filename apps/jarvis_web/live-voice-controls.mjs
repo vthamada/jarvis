@@ -7,6 +7,28 @@ export function createLiveVoiceControls({ document = globalThis.document, host =
   if (!node("live-mic-start")) return Object.freeze({ updateCore() {}, clear() {}, pageHide() {},
     refresh() {}, dispose() {}, cancel() {}, getLevel: () => 0 });
   const listeners = []; let paired = false, busy = false, disposed = false, sessionRef = null;
+  const query = node("live-query"), apply = node("live-voice-apply");
+  const transcript = node("live-voice-transcript"), status = node("live-voice-status");
+  const section = node("live-voice-section") ?? node("studio-voice");
+  const append = document.createElement?.("button");
+  if (append) {
+    append.type = "button"; append.id = "voice-append";
+    append.hidden = true; append.disabled = true;
+    append.textContent = "Adicionar ao rascunho";
+    apply.before?.(append);
+  }
+  function updateReview() {
+    const text = transcript.value;
+    const blocked = !paired || busy || !text.trim() || [...text].length > 4000;
+    apply.disabled = blocked;
+    apply.textContent = query.value ? "Substituir rascunho · sem enviar" : "Usar no pedido · sem enviar";
+    if (append) {
+      append.hidden = !query.value;
+      const tooLong = [...query.value].length + [...text].length + 1 > 4000;
+      append.disabled = blocked || tooLong;
+      append.textContent = tooLong ? "Limite de 4.000 caracteres excedido" : "Adicionar ao rascunho";
+    }
+  }
   let voice;
   const notices = {
     idle: "Voz local desligada até você preparar os motores. Nenhum microfone aberto.",
@@ -21,6 +43,15 @@ export function createLiveVoiceControls({ document = globalThis.document, host =
     starting_audio: "Preparando a reprodução da resposta…",
     playing: "JARVIS falando · esfera sincronizada com a amplitude real.",
   };
+  function microphoneHint(state, label) {
+    if (!paired) return "Pareie a sessão e prepare a voz local para gravar";
+    if (busy) return "Aguarde o fim do pedido para usar o microfone";
+    if (state.status === "loading_config") return notices.loading_config;
+    if (!state.asrEnabled) return node("live-voice-enable").dataset.prepared === "true" ?
+      "Transcrição local indisponível. Use o teclado ou verifique os motores locais." :
+      "Clique em “Preparar voz local” para habilitar o microfone";
+    return node("live-mic-start").disabled ? notices[state.status] : label;
+  }
   function render(state) {
     if (disposed) return;
     const capturing = ["requesting_microphone", "recording", "capture_ready"].includes(state.status);
@@ -28,23 +59,26 @@ export function createLiveVoiceControls({ document = globalThis.document, host =
     node("live-voice-enable").disabled = !paired || busy || active || state.status === "loading_config";
     node("live-mic-start").disabled = !paired || busy || !state.asrEnabled ||
       (active && !["recording", "capture_ready"].includes(state.status));
-    node("live-mic-start").setAttribute?.("aria-label", state.status === "recording" ?
+    const micLabel = state.status === "recording" ?
       "Encerrar gravação e transcrever localmente" : state.status === "capture_ready" ?
-        "Transcrever gravação encerrada" : "Gravar microfone para revisão local");
-    node("live-mic-start").setAttribute?.("title", !paired ?
-      "Pareie a sessão e prepare a voz local para gravar" : !state.asrEnabled ?
-        "Clique em \"Preparar voz local\" para habilitar o microfone" : state.status === "recording" ?
-          "Clique para encerrar e transcrever localmente" : "Clique para gravar até 30 segundos");
-    if (node("live-voice-section")) {
-      node("live-voice-section").dataset.voiceState = active ? state.status :
-        state.pendingSpeech ? "armed" : (state.asrEnabled || state.ttsEnabled) ? "ready" : "idle";
-    }
+        "Transcrever gravação encerrada" : "Gravar microfone para revisão local";
+    node("live-mic-start").setAttribute?.("aria-label", micLabel);
+    node("live-mic-start").setAttribute?.("title", microphoneHint(state, micLabel));
+    if (section) section.dataset.voiceState = !paired ? "idle" :
+      active || ["loading_config", "error"].includes(state.status) ? state.status :
+      state.pendingSpeech ? "armed" : state.asrEnabled || state.ttsEnabled ? "ready" : "idle";
     node("live-mic-finish").disabled = !paired || !["recording", "capture_ready"].includes(state.status);
     node("live-voice-cancel").disabled = !active && !state.audioReady && !state.pendingSpeech;
     node("live-voice-play").disabled = !paired || busy || !state.audioReady || state.status === "playing";
     node("live-auto-speak").disabled = !paired || !state.ttsEnabled;
     node("live-auto-speak").checked = state.autoSpeak;
-    node("live-voice-apply").disabled = !paired || busy || !node("live-voice-transcript").value.trim();
+    updateReview();
+    status.dataset.phase = state.pendingSpeech ? "pending" : state.status;
+    node("live-mic-start").dataset.phase = state.status;
+    node("live-mic-finish").textContent = state.status === "recording" ?
+      "Parar e transcrever" : "Transcrever gravação";
+    node("live-voice-cancel").textContent = capturing ? "Descartar gravação" : "Parar voz";
+    node("live-mic-start").setAttribute?.("aria-describedby", "live-voice-help live-voice-status");
     node("live-mic-start").setAttribute?.("aria-pressed", String(state.status === "recording"));
     node("live-voice-status").textContent = state.status === "error" ?
       `Voz indisponível (${state.errorCode}). O texto e a final do Core continuam disponíveis.` :
@@ -59,6 +93,8 @@ export function createLiveVoiceControls({ document = globalThis.document, host =
   voice = createVoice({ request, host, onState: render, onTranscript(text) {
     if (!paired || disposed) return;
     node("live-voice-transcript").value = text;
+    node("studio-voice").open = true;
+    node("live-voice-options").open = true;
     node("live-voice-review").open = true;
     node("live-voice-transcript").focus?.();
     render(voice.getState());
@@ -86,12 +122,25 @@ export function createLiveVoiceControls({ document = globalThis.document, host =
     voice.setAutoSpeak(selected);
   });
   listen("live-voice-transcript", "input", () => render(voice.getState()));
-  listen("live-voice-apply", "click", () => {
-    const text = node("live-voice-transcript").value;
-    if (!paired || busy || !text.trim() || [...text].length > 4000) return;
-    node("live-query").value = text; node("live-voice-review").open = false;
-    node("live-query").focus?.();
-  });
+  listen("live-query", "input", updateReview);
+  function useReview(extend) {
+    if (disposed || !paired || busy || !transcript.value.trim()) return;
+    const text = extend && query.value ? query.value + "\n" + transcript.value : transcript.value;
+    if ([...text].length > 4000) return;
+    query.value = text;
+    node("live-voice-review").open = false;
+    for (const id of ["live-dialogue-consent", "live-generative-consent",
+      "live-conversation-consent", "live-all-reports-consent"]) {
+      const consent = node(id);
+      if (consent) consent.checked = false;
+    }
+    query.dispatchEvent?.(new Event("input", { bubbles: true }));
+    query.focus?.();
+    updateReview();
+  }
+  const addReview = () => useReview(true);
+  append?.addEventListener?.("click", addReview);
+  listen("live-voice-apply", "click", () => useReview(false));
   function clearReview() {
     node("live-voice-transcript").value = ""; node("live-voice-review").open = false;
   }
@@ -111,6 +160,7 @@ export function createLiveVoiceControls({ document = globalThis.document, host =
     pageHide() { clearReview(); voice.pageHide(); },
     refresh() { voice.refresh(); },
     dispose() { if (disposed) return; for (const remove of listeners) remove();
+      append?.removeEventListener?.("click", addReview); append?.remove?.();
       voice.dispose(); clearReview(); disposed = true; },
   });
 }

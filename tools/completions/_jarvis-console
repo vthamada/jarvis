@@ -344,7 +344,7 @@ _jarvis_console() {
             _values 'option' '-h' '--help' '--run-gate' '--longitudinal-report' '--format'
             ;;
         doctor)
-            _values 'option' '-h' '--help' '--runtime-dir' '--memory-db' '--evolution-db' '--observability-db' '--format'
+            _values 'option' '-h' '--help' '--runtime-dir' '--memory-db' '--evolution-db' '--observability-db' '--compact' '--format'
             ;;
         learning-report)
             _values 'option' '-h' '--help' '--observability-db' '--memory-db' '--evolution-db' '--limit' '--minimum-observations' '--format'

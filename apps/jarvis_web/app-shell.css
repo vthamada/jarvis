@@ -1,703 +1,541 @@
-/* Modular App Shell layout & unified composer styling for JARVIS live Web UI.
- * Zero external assets, fonts, or frameworks. Strict CSP & >= 44px targets preserved. */
+/* Gemini's app shell shares the Pulse rail, header and composer. */
+.app-shell-enabled #studio-rail #live-history-list .history-preview {
+  grid-column: 1/-1; min-width: 0; overflow: hidden; white-space: nowrap;
+  text-overflow: ellipsis; color: #e6f3f9; font-size: 14px; line-height: 1.45;
+}
+#studio-rail #live-history-list .history-conversation:has(.history-preview) .history-code { grid-area: 2/2; }
+#live-shell .group-error-row:not([hidden]) {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0;
+}
+#live-shell .group-error-row p { flex: 1 1 200px; margin: 0; }
+#live-shell .group-retry-button { min-height: 44px; }
+#live-shell #live-phase-badge { color: #9aeef9; font-size: 13px; }
+#live-shell #live-cancel-core { color: #ffd2b4; border-color: #8b6351; }
+#live-shell #live-request-controls [hidden] { display: none; }
+#live-shell #live-request-controls { align-items: center; }
+#live-shell #live-request-controls button { white-space: normal; }
+#live-shell #live-settings-drawer {
+  box-sizing: border-box; position: fixed; inset: 0 0 0 auto; margin: 0;
+  width: min(470px,100%); max-width: 100%; height: 100dvh; max-height: 100dvh;
+  background: var(--surface); border: none; border-left: 1px solid var(--line);
+  color: #e6f3f9; padding: 0; overscroll-behavior: contain;
+}
+#live-window-dialog::backdrop, #live-settings-drawer::backdrop { background: #010715cc; }
+#live-shell[data-view] #live-settings-drawer[open] #live-settings {
+  display: grid; margin: 0; padding: 0 clamp(12px, 4vw, 24px) 28px;
+  grid-template-columns: minmax(0,1fr); text-align: left;
+}
+#live-settings-drawer #live-settings > .section-top {
+  position: sticky; top: 0; background: var(--surface); z-index: 2; padding: 14px 0;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+}
+#live-settings-drawer #live-settings-close { min-height: 44px; }
+#live-settings-drawer :is(input, button) { max-width: 100%; }
+html:has(#live-settings-drawer[open]) { overflow: hidden; }
+#live-shell .studio-tabs #live-window-open { color: var(--aqua); }
+#live-shell .studio-tabs #live-window-open:hover { background: #163641; }
+#live-shell .studio-tabs #live-window-open[hidden],
+#live-window-dialog [hidden], #live-window-dialog:not([open]) { display: none; }
+#live-window-dialog {
+  box-sizing: border-box; width: min(820px, 95vw); max-height: 94dvh; margin: auto;
+  color: var(--ink); background: var(--surface); border: 1px solid #344e6a; border-radius: 20px;
+  padding: clamp(14px, 3vw, 28px); text-align: left; overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+#live-window-dialog :is(.window-heading, .window-actions) {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+}
+#live-window-dialog .window-heading {
+  justify-content: space-between; padding-bottom: 14px;
+  margin-bottom: 16px; border-bottom: 1px solid var(--line);
+}
+#live-window-dialog h2 { margin: 0; font: 500 1.625rem/1.2 var(--display); letter-spacing: -.025em; }
+#live-window-dialog p { margin: 10px 0; font: .875rem/1.65 system-ui; color: #c0d3e9; }
+#live-window-dialog button { min-height: 44px; max-width: 100%; white-space: normal; }
+#live-window-dialog #live-window-takeover { color: #ffd2b4; border-color: #8b6351; }
+#live-window-dialog #live-window-status { color: var(--aqua); font-weight: 600; }
+#live-window-dialog #live-window-video {
+  width: 100%; max-height: 40dvh; object-fit: contain; background: var(--canvas); border-radius: 12px;
+}
+#live-window-dialog .window-actions { margin-top: 14px; }
+#live-window-dialog [data-live-focus]:not([hidden]) { display: grid; gap: .5rem; }
+#live-window-dialog [data-live-focus] canvas { width: 100%; max-height: 22vh; object-fit: contain; }
+#live-window-dialog [data-live-focus] select {
+  max-width: 100%; min-height: 44px; border-radius: 10px;
+  color: inherit; background: var(--canvas); border: 1px solid #425f7d; padding: .4rem;
+}
+#live-window-dialog [data-live-focus] output { font-size: .84rem; }
+#live-window-commands { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+#live-window-dialog #live-window-status:not(:empty) {
+  border-inline-start: 2px solid var(--aqua); padding: 6px 12px; margin: 16px 0;
+}
+#live-window-dialog #live-window-interrupt { color: #eecdb8; font-size: .8125rem; }
+#live-window-dialog #live-window-commands:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; }
+#live-window-dialog #live-window-commands p { margin-block: 0; flex-basis: 100%; }
+#live-window-dialog #live-window-voice-status { margin-bottom: 0; color: var(--aqua); }
+@media (max-width: 430px) {
+  #live-shell[data-view] .studio-tabs button { padding-inline: 4px; font-size: 12px; }
+  #live-shell[data-view] .studio-tabs { gap: 0; padding-inline: 0; }
+  #live-shell[data-view] .studio-bar { padding-inline: 0; }
+}
+#live-shell[data-view] .studio-bar :is(.studio-icon, #live-motion),
+#live-shell[data-view] .studio-tabs button,
+#live-shell[data-view] .orbit-modes .consent { min-height: 44px; min-width: 44px; }
+@media (min-width: 1200px) {
+  .cinematic-interface #live-shell[data-view][data-rail=open] { --rail: 292px; }
+}
+@media (max-width: 740px) {
+  #live-shell[data-view] #live-query { max-height: 110px; overflow-y: auto; }
+  #live-shell[data-view] .orbit-modes label[data-unavailable=true]::after { content: "Indisponível"; }
+  #live-shell[data-view] .orbit-modes .consent { white-space: normal; flex-wrap: wrap; }
+  #live-shell[data-view] .studio-bar { gap: 0; flex-wrap: nowrap; }
+}
+@media (max-width: 360px) {
+  #live-shell[data-view] .orbit-modes { display: grid; grid-template-columns: minmax(0,1fr); }
+  #live-shell[data-view] .orbit-modes .consent { width: 100%; justify-content: flex-start; }
+}
 
-.app-shell-enabled::after { opacity: 0.22; }
-
-.app-shell-enabled #live-shell {
-  width: 100%;
-  max-width: none;
+/* The rail, room and dialog share Pulse's local type and colour roles. */
+.cinematic-interface.app-shell-enabled:has(#live-shell[data-view]) {
+  --canvas: #060e1c;
+  --surface: #0a1526;
+  --raised: #122339;
+  --line: #233751;
+  --ink: #edf5ff;
+  --muted: #a3b9d1;
+  --accent: #69e2f8;
+  background: var(--canvas);
+}
+.cinematic-interface #live-shell[data-view] {
+  --aqua: var(--accent);
+  --line: inherit;
+  --reading-width: 54rem;
+  --display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  color: var(--ink);
+}
+#live-shell[data-view=talk] .orbit-main {
   min-height: 100dvh;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  grid-template-areas: "topbar" "main";
+  background: radial-gradient(ellipse 65% 28rem at 50% 0, #102b4959, transparent);
 }
+.cinematic-interface #live-shell[data-view] .studio-bar {
+  border-bottom: 1px solid #97c8ff1c;
+  background: var(--canvas);
+}
+@media (min-width: 741px) {
+  #live-shell[data-view] .studio-bar { gap: 4px; }
+}
+#live-shell[data-view] .studio-tabs {
+  border: 0; padding: 0; background: none;
+  align-self: stretch; transform: translateX(-24px);
+}
+#live-shell[data-view] .studio-tabs button {
+  border-radius: 0; color: var(--muted); font-weight: 500;
+}
+#live-shell[data-view] .studio-tabs button:hover { color: var(--ink); background: var(--surface); }
+#live-shell[data-view] .studio-tabs button[aria-pressed=true] {
+  background: linear-gradient(0deg, #3fbafe17, transparent);
+  border-bottom: 2px solid var(--aqua); padding-bottom: 6px; color: var(--ink);
+}
+#live-shell[data-view] .studio-tabs button:focus-visible { outline-offset: -4px; }
+#live-shell[data-view] .studio-bar :is(.studio-icon, #live-motion):hover {
+  color: var(--aqua); background: var(--raised); border-radius: 10px;
+}
+#live-shell #studio-rail .studio-brand {
+  padding: 16px 4px; min-height: 68px; font-family: var(--display); letter-spacing: .3em;
+}
+#studio-rail .studio-brand svg { filter: none; color: var(--aqua); }
+#studio-rail .studio-search {
+  min-height: 44px; background: var(--canvas); border-color: var(--line);
+}
+#studio-rail .studio-search input::placeholder { color: var(--muted); }
+#studio-rail .studio-search:focus-within { outline: 2px solid var(--aqua); outline-offset: 2px; }
+#studio-rail .studio-search input:focus-visible { outline: 0; }
+#studio-rail #live-history-new {
+  min-height: 44px; color: var(--aqua); background: #112c42; border: 1px solid #28506a;
+}
+#studio-rail :is(#live-history-refresh, #live-agents-refresh, #studio-close) {
+  width: 44px; min-height: 44px; flex: none;
+}
+#studio-rail #live-history-details > summary,
+#studio-rail #live-agents-panel > details > summary {
+  min-height: 44px; padding-block: 12px; margin-block: 0; color: #c6d7ea;
+}
+#studio-rail #live-history-list li { background: transparent; }
+#studio-rail #live-history-list .history-conversation[aria-pressed=true] {
+  background: #102b43; border-inline-start: 2px solid var(--aqua);
+}
+#studio-rail #live-history-list .history-conversation:focus-visible { outline-offset: -2px; }
+#studio-rail .history-list details summary,
+#studio-rail .history-list details[open] summary { margin-inline-end: 44px; }
+#studio-rail :is(#live-agents-list, #live-groups-list) li > button.roster-chat { width: 44px; height: 44px; }
+#studio-rail .studio-foot a { display: inline-flex; align-items: center; min-height: 44px; }
+#studio-rail .studio-foot a:hover { color: var(--aqua); }
 
-/* Persistent collapsible left sidebar on desktop when paired with history or agents. */
-@media (min-width: 1024px) {
-  .app-shell-enabled #live-shell[data-paired="true"]:is([data-history-enabled="true"], [data-agent-profiles-enabled="true"]):not([data-sidebar-collapsed="true"]) {
-    grid-template-columns: 292px minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    grid-template-areas: "sidebar topbar" "sidebar main";
-  }
-  .app-shell-enabled #live-shell[data-paired="true"]:is([data-history-enabled="true"], [data-agent-profiles-enabled="true"]):not([data-sidebar-collapsed="true"]) .app-sidebar {
-    display: flex;
-    position: sticky;
-    top: 0;
-    height: 100dvh;
-    z-index: 6;
-  }
-  .app-shell-enabled #live-shell[data-paired="true"]:is([data-history-enabled="true"], [data-agent-profiles-enabled="true"]):not([data-sidebar-collapsed="true"]) .sidebar-close {
-    display: none;
-  }
+/* The horizon is static. Only the original presence canvas conveys activity,
+   and moves unmodified into the message header once the thread starts. */
+#live-shell[data-view=talk] .cinematic-stage {
+  --orb-size: clamp(152px, 31svh, 348px);
+  margin: clamp(8px, 2svh, 36px) auto clamp(18px, 3svh, 32px);
 }
-
-/* Minimal App Topbar. */
-.app-shell-enabled #live-shell > header.cinematic-masthead.app-topbar {
-  grid-area: topbar;
-  position: sticky;
-  top: 0;
-  z-index: 8;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  min-height: 58px;
-  padding: 6px 18px;
-  gap: 12px;
-  background: #030e17eb;
-  border-bottom: 1px solid var(--border-subtle);
-  backdrop-filter: blur(10px);
-}
-.app-shell-enabled .app-topbar::before,
-.app-shell-enabled .app-topbar::after,
-.app-shell-enabled .app-topbar .masthead-marker {
-  display: none;
-}
-.app-shell-enabled .topbar-left {
-  grid-column: 1;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-.app-shell-enabled .app-topbar .brand {
-  grid-column: auto;
-  grid-row: auto;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 10px;
-  text-align: left;
-  font-size: 18px;
-  letter-spacing: 0.22em;
-  padding-left: 0;
-  text-shadow: 0 0 10px #51d8ef33;
-}
-.app-shell-enabled .app-topbar .brand small {
-  display: none;
-}
-.app-shell-enabled #live-shell:not(:is([data-history-enabled="true"], [data-agent-profiles-enabled="true"])) #live-sidebar-toggle,
-.app-shell-enabled #live-shell[data-paired="false"] #live-sidebar-toggle {
-  display: none;
-}
-.app-shell-enabled .icon-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--ink-soft);
-}
-.app-shell-enabled .icon-button:hover:not(:disabled) {
-  background: #0a2434;
-  border-color: var(--border-subtle);
-  color: var(--ink);
-}
-.app-shell-enabled .shell-icon {
-  width: 18px;
-  height: 18px;
-  flex: 0 0 18px;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-/* Segmented Conversa | Painel switcher. */
-.app-shell-enabled .view-tabs {
-  grid-column: 2;
-  display: inline-flex;
-  align-items: center;
-  padding: 3px;
-  gap: 2px;
-  border-radius: 999px;
-  border: 1px solid var(--border-subtle);
-  background: #061824;
-}
-.app-shell-enabled .view-tab {
-  min-height: 44px;
-  padding: 6px 16px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 500;
-}
-.app-shell-enabled .view-tab:hover { color: var(--ink); }
-.app-shell-enabled .view-tab[aria-selected="true"] {
-  background: #0f3246;
-  border-color: #3e748a;
-  color: var(--ink);
-  font-weight: 600;
-}
-.app-shell-enabled #live-shell[data-paired="false"] .view-tabs,
-.app-shell-enabled #live-shell[data-group-chat="active"] .view-tabs {
-  display: none;
-}
-
-.app-shell-enabled .app-topbar .masthead-session {
-  grid-column: 3;
-  position: static;
+#live-shell[data-view=talk] .cinematic-stage .holo-core {
   max-width: none;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  text-align: right;
-  min-width: 0;
+  background:
+    radial-gradient(ellipse 36% 1.5% at 50% 50%, #57cdff20, transparent),
+    radial-gradient(ellipse closest-side, #18578362, #0c34633d 57%, transparent);
+  background-size: 100% var(--orb-size);
+  background-repeat: no-repeat;
 }
-.app-shell-enabled .app-topbar .masthead-session .connection {
-  font-size: 11.5px;
-  color: var(--muted);
-  max-width: 360px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+#live-shell[data-view=talk] .cinematic-stage .holo-core::before,
+#live-shell[data-view=talk] .cinematic-stage .holo-core::after {
+  content: ""; position: absolute; inset-inline: 0; top: calc(var(--orb-size) / 2);
+  height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, #49c9f247, transparent) center / 100% 1px no-repeat;
 }
-.app-shell-enabled .app-topbar .settings-link {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
+#live-shell[data-view=talk] .cinematic-stage .holo-core::after {
+  height: 7px; transform: translateY(-3px);
+  background: repeating-linear-gradient(90deg, #72deff 0 1px, transparent 1px 12px) center;
+  mask-image: linear-gradient(90deg, transparent 7%, #0005 30%, transparent 45% 55%, #0005 70%, transparent 93%);
 }
-.app-shell-enabled .settings-trigger {
-  font-size: 12.5px;
-  border-color: var(--border-subtle);
-  background: #061824;
+#live-shell[data-view=talk] .cinematic-stage .presence-orb {
+  position: relative; width: var(--orb-size); margin: 0 auto;
+  filter: none;
 }
-.app-shell-enabled .settings-trigger[aria-expanded="true"] {
-  border-color: var(--accent);
-  color: var(--accent-bright);
+#live-shell[data-view=talk] .cinematic-stage .presence-copy { padding: 0; }
+#live-shell[data-view=talk] .cinematic-stage h1 {
+  margin: 10px 0 8px; color: #f4faff; text-wrap: balance;
+  font: 400 clamp(1.75rem, 3.3vw, 3rem)/1.15 var(--display);
+  letter-spacing: -.035em; text-shadow: none;
 }
-
-/* Left Sidebar / Drawer. */
-.app-shell-enabled .app-sidebar {
-  grid-area: sidebar;
-  display: none;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  min-height: 0;
-  padding: 0 12px;
-  background: #04121d;
-  border-right: 1px solid var(--border-subtle);
-  overflow-y: auto;
+#live-shell[data-view=talk] .presence-status {
+  color: #a4c9e5; font-size: .875rem; line-height: 1.45;
 }
-.app-shell-enabled #live-shell[data-sidebar-open="true"] .app-sidebar {
-  display: flex;
-  position: fixed;
-  inset: 0 auto 0 0;
-  width: min(312px, 88vw);
-  height: 100dvh;
-  z-index: 30;
-  box-shadow: 12px 0 36px #000a;
+#live-shell[data-view=talk] :is(#live-chat, .composer-workspace, #live-result, #live-chat-presence,
+  #live-agent-target, #live-response-details) {
+  width: 100%; max-width: var(--reading-width);
 }
-.app-shell-enabled .shell-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 25;
-  background: #01080eb8;
-  backdrop-filter: blur(2px);
+#live-shell[data-view=talk] #live-chat-presence .holo-core { grid-template-columns: auto minmax(0, 1fr); }
+#live-shell[data-view=talk] #live-chat-presence:not(:empty) {
+  padding: 12px 0; border-bottom: 1px solid var(--line);
 }
-.app-shell-enabled .sidebar-top {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 4px 8px;
-  background: #04121d;
-  border-bottom: 1px solid #1f445455;
+#live-shell[data-view=talk] #live-chat-messages { gap: 2rem; }
+#live-shell[data-view=talk] #live-chat-messages .chat-message[data-role=user] {
+  border-radius: 18px 18px 4px 18px; background: #162d49;
 }
-.app-shell-enabled .sidebar-brand {
-  font-family: "Bahnschrift", "Segoe UI", sans-serif;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: 0.24em;
+/* Group articles share .chat-message with the personal thread. Keep the
+   timestamp and handoff outside the bubble, including interrupted requests. */
+#live-shell #live-group-chat .group-message[data-role=user] {
+  background: transparent; border-radius: 0;
+}
+#live-shell #live-group-chat .group-message-meta time {
+  font-variant-numeric: tabular-nums; color: var(--muted);
+}
+#live-shell #live-group-chat .group-message[data-role=user] .chat-message-body {
+  padding: 11px 16px; border-radius: 18px 18px 4px 18px;
+  background: #162d49;
+}
+#live-shell[data-view=talk] .chat-message-body {
+  font: 400 1.0625rem/1.7 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   color: var(--ink);
 }
-.app-shell-enabled .app-sidebar .conversation-history {
-  width: 100%;
-  margin: 0;
-  padding: 10px 8px;
-  border: 0;
-  border-bottom: 1px solid #1f445444;
-  border-radius: 0;
-  background: transparent;
+#live-shell[data-view=talk] .chat-message[data-role=assistant] .chat-message-body { max-width: 78ch; }
+#live-shell[data-view=talk] .chat-message-meta { font-size: .875rem; color: var(--aqua); }
+#live-shell[data-view=talk] .chat-message[data-status=partial] .chat-message-meta { color: var(--warn); }
+#live-shell #live-chat :is(.chat-copy-button, .chat-jump-latest, .chat-message-details > summary) {
+  min-height: 44px; line-height: 1.5; padding-block: 11px;
 }
-.app-shell-enabled .app-sidebar .history-heading {
-  gap: 6px;
-  margin-bottom: 6px;
+#live-shell .chat-message-citation {
+  padding: 8px 14px; margin: 8px 0;
+  border-inline-start: 2px solid #3d7998; color: #c2d5e8;
+  font-size: .875rem; line-height: 1.55; overflow-wrap: anywhere;
 }
-.app-shell-enabled .app-sidebar .history-heading h2 {
-  font-size: 12px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--muted);
+#live-shell .chat-message-citation::first-line { color: #9beaff; font-weight: 600; }
+
+/* Dock: one reading axis for the input, active route and authorizations. */
+#live-shell[data-view=talk] #live-form .composer-dock {
+  color: var(--ink); background: #0e1e33;
+  border: 1px solid #354f6f; border-radius: 22px; box-shadow: none;
 }
-.app-shell-enabled .app-sidebar .sidebar-new-button {
-  width: 100%;
-  justify-content: center;
-  background: #0b2b3d;
-  border-color: #2f657b;
-  color: var(--ink);
-  font-weight: 600;
+#live-shell[data-view=talk] #live-form .composer-dock:focus-within {
+  border-color: var(--aqua); box-shadow: none;
 }
-.app-shell-enabled .app-sidebar .history-actions {
-  width: 100%;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 6px;
+#live-shell[data-view=talk] #live-form .composer-dock:has(#live-query:focus-visible) {
+  outline: 2px solid var(--aqua); outline-offset: -2px;
 }
-.app-shell-enabled .app-sidebar .icon-compact {
-  padding: 6px 10px;
-  font-size: 12px;
+#live-shell[data-view] .composer-status-pills { padding: 3px 8px; font-size: .8125rem; }
+#live-shell[data-view] #live-query {
+  min-height: 56px; padding: 8px; font-size: 1.0625rem; caret-color: var(--aqua);
 }
-.app-shell-enabled .app-sidebar #live-history-status,
-.app-shell-enabled .app-sidebar #live-agents-status {
-  font-size: 11.5px;
-  margin: 4px 0 6px;
-  opacity: 0.78;
+#live-shell[data-view] #live-query::placeholder { color: #afc1d7; }
+#live-shell[data-view] .command-input-row #live-mic-start[aria-pressed=false] {
+  background: #172c46; border: 1px solid #314762; color: #c8e3ff;
 }
-.app-shell-enabled .app-sidebar .history-help {
-  font-size: 11px;
-  opacity: 0.68;
-  margin: 6px 0 0;
+#live-shell[data-view] .studio-tools > details[open] {
+  background: var(--canvas); border: 1px solid var(--line);
 }
-.app-shell-enabled .app-sidebar .history-list {
-  gap: 5px;
-  margin: 6px 0;
+#live-shell[data-view] .command-input-row .studio-tools > details[open] > summary {
+  color: var(--aqua); background: #142c44;
 }
-.app-shell-enabled .app-sidebar .history-conversation {
-  padding: 8px 10px;
-  background: transparent;
-  border-color: transparent;
-  border-radius: var(--radius-sm);
+#live-shell[data-view] #live-send,
+#live-shell[data-view] #live-group-chat-send,
+#live-shell[data-view] #live-window-start,
+#live-shell[data-view] #live-pair {
+  color: #041629; background: var(--aqua); border-radius: 14px;
+  font-size: .9375rem; font-weight: 600; min-height: 44px;
 }
-.app-shell-enabled .app-sidebar .history-conversation:hover:not(:disabled) {
-  background: #0a2535;
-  border-color: #224c60;
+#live-shell[data-view] :is(#live-send, #live-group-chat-send, #live-window-start, #live-pair):enabled:hover {
+  background: #aff5ff;
 }
-.app-shell-enabled .app-sidebar .history-conversation[aria-pressed="true"] {
-  background: #0c3144;
-  border-color: var(--accent);
+#live-shell #live-send span { font-size: 1.125rem; margin-left: 4px; }
+#live-shell[data-view] .orbit-modes { margin: 14px auto 10px; }
+#live-shell[data-view] .orbit-modes .consent {
+  color: #c5d7e9; background: var(--surface); border-color: #304765; border-radius: 12px;
 }
-.app-shell-enabled .app-sidebar .history-conv-title {
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.35;
+#live-shell[data-view] .orbit-modes .consent:has(:checked) {
+  color: #ccfaff; background: #103348; border-color: var(--aqua);
 }
-.app-shell-enabled .app-sidebar .history-conv-meta {
-  font-size: 11px;
-  opacity: 0.78;
+#live-shell[data-view=talk] .orbit-modes .consent:has(input:disabled) {
+  color: #a2b2c4; opacity: 1;
 }
-.app-shell-enabled .app-sidebar .agent-configuration {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+#live-shell[data-view] .orbit-modes .consent[data-unavailable=true] {
+  border-style: dashed; background: transparent;
 }
-.app-shell-enabled .app-sidebar .agent-profile-card,
-.app-shell-enabled .app-sidebar .agent-group-card {
-  padding: 10px 11px;
-  gap: 6px;
-  background: #061926;
+#live-shell[data-view] .composer-safety .muted {
+  color: var(--muted); font-size: .8125rem; line-height: 1.6;
 }
-.app-shell-enabled .app-sidebar .agent-card-header strong { font-size: 13.5px; }
-.app-shell-enabled .app-sidebar .agent-card-role { font-size: 12px; }
-.app-shell-enabled .app-sidebar .agent-card-actions button {
-  padding: 6px 10px;
-  font-size: 12px;
+#live-shell[data-view] .composer-safety #live-query-help { max-width: 72ch; }
+#live-shell[data-view=talk] .suggestions button[data-prompt] {
+  min-height: 44px; color: #bfd5ed; background: transparent;
 }
-.app-shell-enabled .app-sidebar fieldset legend {
-  font-size: 12px;
-  line-height: 1.4;
-  padding: 0 4px;
+#live-shell[data-view=talk] .suggestions button[data-prompt]:hover { background: var(--raised); }
+#live-shell[data-view=talk] #live-voice-status.orbit-mic:not([data-phase]),
+#live-shell[data-view=talk] #live-voice-status.orbit-mic[data-phase=idle] {
+  color: var(--muted); margin: 10px auto;
 }
-.app-shell-enabled .sidebar-foot {
-  position: sticky;
-  bottom: 0;
-  z-index: 3;
-  margin-top: auto;
-  padding: 8px 6px 10px;
-  background: #04121d;
-  border-top: 1px solid #1f445466;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+#live-shell[data-view=talk] #live-settings .pairing {
+  padding: clamp(14px, 3vw, 24px); background: var(--surface); border-color: var(--line);
 }
-.app-shell-enabled .sidebar-session-dot {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 11.5px;
-  color: var(--muted);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.app-shell-enabled .sidebar-session-dot::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--muted);
-  flex: 0 0 7px;
-}
-.app-shell-enabled #live-shell[data-paired="true"] .sidebar-session-dot::before {
-  background: #38d39f;
-  box-shadow: 0 0 8px #38d39f99;
-}
-.app-shell-enabled .sidebar-settings-button {
-  font-size: 12px;
-  border-bottom: 0;
-  padding: 6px 8px;
-  color: var(--ink-soft);
+#live-shell[data-view=talk] #live-settings #live-secret { background: var(--canvas); font-size: 1rem; }
+#live-shell[data-view=talk] #live-settings #live-notice {
+  margin: 0 0 12px; text-align: left; color: #c3d6eb;
 }
 
-/* Central App Workspace (.app-main). */
-.app-shell-enabled .app-main {
-  grid-area: main;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  padding: 12px 24px 20px;
+/* Headers, participants and explicit handoffs keep their intrinsic height.
+   Only the thread scrolls internally; large controls extend the document. */
+#live-shell[data-group-chat=active] .studio-bar { height: 48px; }
+#live-shell[data-group-chat=active] .orbit-main { padding-bottom: env(safe-area-inset-bottom); }
+.cinematic-interface #live-shell[data-group-chat=active] #live-group-chat {
+  --group-canvas: var(--canvas); --group-surface: var(--surface); --group-accent: var(--aqua);
+  border-color: var(--line); height: calc(100dvh - 48px - env(safe-area-inset-bottom));
+  min-height: min-content;
 }
-
-/* View mode: Conversa (clean chat focus, no 4-panel dashboard clutter). */
-.app-shell-enabled #live-shell[data-view="chat"] .holo-left,
-.app-shell-enabled #live-shell[data-view="chat"] .holo-right,
-.app-shell-enabled #live-shell[data-view="chat"] .cinematic-stage::before,
-.app-shell-enabled #live-shell[data-view="chat"] .cinematic-stage::after,
-.app-shell-enabled #live-shell[data-view="chat"] #live-stage-toggle {
-  display: none;
+.cinematic-interface #live-shell[data-group-chat=active] #live-group-chat:not([data-interruptions=true]) {
+  grid-template-rows: max-content minmax(max(220px, 50dvh), 1fr) max-content;
 }
-.app-shell-enabled #live-shell[data-view="chat"] .cinematic-stage {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "core";
-  min-height: 0;
-  padding: 14px 0 10px;
+.cinematic-interface #live-shell[data-group-chat=active] #live-group-chat[data-interruptions=true] {
+  grid-template-rows: max-content minmax(max(220px, 50dvh), 1fr);
 }
-.app-shell-enabled #live-shell[data-view="chat"] .presence-orb {
-  width: min(100%, 190px);
-  margin: 0 auto -12px;
-}
-.app-shell-enabled #live-shell[data-view="chat"] .presence-copy h1 {
-  font-size: clamp(22px, 2.1vw, 28px);
-  margin: 6px 0 4px;
-}
-.app-shell-enabled #live-shell[data-view="chat"][data-chat="active"] .cinematic-stage {
-  display: none;
-}
-.app-shell-enabled #live-shell[data-view="chat"]:not([data-chat="active"]) .chat-thread {
-  display: none;
-}
-
-/* View mode: Painel (crisp dashboard without composer/chat noise). */
-.app-shell-enabled #live-shell[data-view="panel"] :is(#live-chat, #live-chat-presence, .composer-workspace, #live-result, #live-agent-target) {
-  display: none;
-}
-.app-shell-enabled #live-shell[data-view="panel"] .cinematic-stage {
-  width: min(1080px, 100%);
-  margin: 4px auto 20px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-areas: "core core" "left right";
-  min-height: 0;
-  gap: 18px;
-  padding: 8px 0 16px;
-}
-.app-shell-enabled #live-shell[data-view="panel"] .cinematic-stage::before,
-.app-shell-enabled #live-shell[data-view="panel"] .cinematic-stage::after {
-  display: none;
-}
-.app-shell-enabled #live-shell[data-view="panel"] .presence-orb {
-  width: min(100%, 160px);
-  margin: 0 auto -10px;
-}
-.app-shell-enabled #live-shell[data-view="panel"] .holo-left,
-.app-shell-enabled #live-shell[data-view="panel"] .holo-right {
-  display: grid;
-  align-content: start;
-  align-self: start;
-}
-.app-shell-enabled .quiet-button {
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  padding: 6px 10px;
-}
-.app-shell-enabled .quiet-button:hover:not(:disabled) {
-  background: #0a2434;
-  border-color: var(--border-subtle);
-  color: var(--accent-bright);
-}
-
-/* Unpaired onboarding flow inside App Shell. */
-.app-shell-enabled #live-shell[data-paired="false"] {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  grid-template-areas: "topbar" "main";
-}
-.app-shell-enabled #live-shell[data-paired="false"] .app-main {
-  justify-content: flex-start;
-  align-items: center;
-}
-.app-shell-enabled #live-shell[data-paired="false"] .cinematic-stage {
-  width: min(640px, 100%);
-}
-.app-shell-enabled #live-shell[data-paired="false"] #live-settings {
-  display: block;
-  order: 2;
-  width: min(560px, 100%);
-  margin: 6px auto 18px;
-  border-color: var(--accent);
-  box-shadow: 0 0 28px #51d8ef22;
-}
-.app-shell-enabled #live-shell[data-paired="false"] .settings-close { display: none; }
-.app-shell-enabled #live-shell[data-paired="false"] .composer-workspace {
-  order: 3;
-  opacity: 0.62;
-}
-.app-shell-enabled #live-shell[data-paired="false"] footer { order: 9; }
-
-/* Settings Drawer when paired (out of chat flow until clicked). */
-.app-shell-enabled #live-shell[data-paired="true"] #live-settings {
-  display: none;
-}
-.app-shell-enabled #live-shell[data-paired="true"][data-settings-open="true"] #live-settings {
-  display: block;
-  position: fixed;
-  inset: 0 0 0 auto;
-  width: min(460px, 94vw);
-  height: 100dvh;
-  max-width: none;
-  margin: 0;
-  padding: 18px 20px 28px;
-  border-radius: 0;
-  border: 0;
-  border-left: 1px solid var(--border-strong);
-  background: #04131ff7;
-  z-index: 30;
-  overflow-y: auto;
-  box-shadow: -12px 0 36px #000a;
-}
-.app-shell-enabled .settings-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-/* Clean Unified Composer Dock. */
-.app-shell-enabled .composer-workspace {
-  width: min(780px, 100%);
-  margin: 8px auto 14px;
-}
-.app-shell-enabled .chat-thread {
-  width: min(780px, 100%);
-  margin: 6px auto 16px;
-}
-.app-shell-enabled #live-chat-presence,
-.app-shell-enabled #live-agent-target,
-.app-shell-enabled #live-shell #live-result {
-  width: min(780px, 100%);
-}
-.app-shell-enabled #live-shell .command-dock {
-  padding: 10px 14px 8px;
-  border-color: #2f657a;
-  background: linear-gradient(155deg, #07202eeb, #04121cf2 80%);
-  box-shadow: inset 0 1px #9ceaff10, 0 8px 26px #0006;
-}
-.app-shell-enabled .dock-top-strip {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.app-shell-enabled .phase-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 9px;
-  border-radius: 999px;
-  border: 1px solid #2b6f86;
-  background: #082838;
-  color: var(--accent-bright);
-  font-size: 11.5px;
-  line-height: 1.4;
-}
-.app-shell-enabled .dock-toolbar-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 10px;
-  margin-top: 8px;
-  padding-top: 6px;
-  border-top: 1px solid #1f445444;
-}
-.app-shell-enabled .dock-quick-triggers {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-}
-.app-shell-enabled .dock-pill-trigger {
-  min-height: 44px;
-  padding: 6px 4px;
-  border-bottom: 0;
-  font-size: 12.5px;
-  color: var(--ink-soft);
-}
-.app-shell-enabled .dock-pill-trigger:hover:not(:disabled),
-.app-shell-enabled .dock-pill-trigger[aria-expanded="true"] {
-  color: var(--accent-bright);
-}
-.app-shell-enabled .dock-pill-trigger:disabled {
-  display: none;
-}
-
-/* On-demand consent tray: ultra-clean idle footer, instant reveal when opened/checked/focused. */
-.app-shell-enabled #live-composer-safety[data-panel-open="false"][data-expanded="false"]:not(:has(input:checked)):not(:focus-within) .consent-cards {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-}
-.app-shell-enabled #live-composer-safety[data-panel-open="false"][data-expanded="false"] .composer-safety-foot {
-  margin-top: 6px;
-}
-
-/* Host capability-aware filtering (active only when local_server injects data-capabilities-known="true"). */
-.app-shell-enabled #live-shell[data-capabilities-known="true"][data-dialogue-enabled="false"] #live-dialogue-card,
-.app-shell-enabled #live-shell[data-capabilities-known="true"][data-conversation-enabled="false"] #live-conversation-card,
-.app-shell-enabled #live-shell[data-capabilities-known="true"][data-generative-enabled="false"] #live-generative-card {
-  display: none;
-}
-.app-shell-enabled #live-shell[data-capabilities-known="true"][data-dialogue-enabled="false"][data-conversation-enabled="false"][data-generative-enabled="false"] #live-mode-toggle {
-  display: none;
-}
-.app-shell-enabled #live-shell[data-capabilities-known="true"][data-voice-enabled="false"] #live-voice-enable,
-.app-shell-enabled #live-shell[data-capabilities-known="true"][data-voice-enabled="false"] .dock-audio-note {
-  display: none;
-}
-.app-shell-enabled #live-shell[data-capabilities-known="true"][data-voice-enabled="false"] .conversation-voice[data-voice-state="idle"]:not(:has(#live-voice-options[open])) {
-  display: none;
-}
-
-/* Group chat inside App Shell (keeps desktop sidebar accessible, full height workspace). */
-.app-shell-enabled #live-shell[data-group-chat="active"] .app-main {
-  padding: 0;
-}
-.app-shell-enabled #live-shell[data-group-chat="active"] .app-main > :is(.cinematic-stage, #live-result, footer) {
-  display: none;
-}
-.app-shell-enabled #live-shell[data-group-chat="active"] #live-group-chat {
-  height: calc(100dvh - 58px);
-  border: 0;
-  border-radius: 0;
-}
-.app-shell-enabled .group-error-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.app-shell-enabled .group-error-row .group-inline-error {
-  flex: 1 1 220px;
-}
-.app-shell-enabled .group-retry-button {
-  min-height: 44px;
-  padding: 6px 12px;
-  font-size: 12.5px;
-  border-color: var(--warn);
-  color: var(--warn);
-}
-
-/* Quiet app footer. */
-.app-shell-enabled .app-main > footer {
-  width: min(780px, 100%);
-  margin: auto auto 0;
-  padding: 12px 0 4px;
-  text-align: center;
-  border-top: 1px solid #1f445444;
-  font-size: 11px;
-  color: var(--muted);
-  opacity: 0.68;
-}
-
-/* Override legacy 2-column grid from cinematic.css when App Shell is active. */
-@media (min-width: 1120px) {
-  .app-shell-enabled #live-shell[data-paired="true"]:is([data-history-enabled="true"], [data-agent-profiles-enabled="true"]):not([data-group-chat="active"]) {
-    display: grid;
-    grid-template-columns: 292px minmax(0, 1fr);
-    grid-template-areas: "sidebar topbar" "sidebar main";
-    column-gap: 0;
-    align-items: stretch;
+@media (max-width: 1119px) {
+  .cinematic-interface #live-shell[data-group-chat=active] #live-group-chat:not([data-interruptions=true]) {
+    grid-template-rows: max-content max-content minmax(max(220px, 50dvh), 1fr) max-content;
   }
-  .app-shell-enabled #live-shell[data-paired="true"][data-sidebar-collapsed="true"]:is([data-history-enabled="true"], [data-agent-profiles-enabled="true"]):not([data-group-chat="active"]) {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "topbar" "main";
+  #live-shell #live-group-chat .group-participants { padding: 0 8px; }
+  #live-shell #live-group-chat .group-participants h3,
+  #live-shell #live-group-chat .group-routing label[for=live-group-chat-recipient] {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0;
+  }
+  #live-shell #live-group-chat .group-member { min-height: 44px; padding: 4px; }
+  #live-shell #live-group-chat .group-mentions { padding: 0; gap: 6px; scrollbar-width: thin; }
+  #live-shell #live-group-chat-refresh span { display: inline; }
+  #live-shell #live-group-chat-refresh { width: auto; }
+}
+#live-shell #live-group-chat .group-workspace-header {
+  min-height: 0; padding: 8px 16px; gap: 8px;
+}
+#live-shell #live-group-chat .group-options { margin: 0; padding: 0; }
+#live-shell #live-group-chat .group-options summary {
+  min-height: 44px; padding: 12px 6px; margin: 0; color: #bed6f3;
+  line-height: 20px; font-size: .875rem; cursor: pointer;
+}
+#live-shell #live-group-chat .group-options[open] > summary { color: var(--aqua); }
+#live-shell #live-group-chat .group-options[open] > button { margin-bottom: 4px; }
+#live-shell #live-group-chat .group-header-actions { align-items: start; }
+#live-shell #live-group-chat .group-composer { padding: 10px 16px; gap: 6px; }
+#live-shell #live-group-chat .group-routing {
+  display: flex; gap: 12px; align-items: center; min-width: 0;
+}
+#live-shell #live-group-chat .group-routing > .group-recipient-row { flex: 1; }
+#live-shell #live-group-chat .group-routing > .group-recipient-row select { flex: 1; max-width: 28rem; }
+#live-shell #live-group-chat-query {
+  min-height: 48px; max-height: 120px; height: 48px; padding: 10px 12px;
+}
+#live-shell #live-group-chat-query:placeholder-shown {
+  min-height: 44px; max-height: 44px; padding-block: 8px;
+}
+#live-shell #live-group-chat .group-destination { color: #adc5df; font-size: .8125rem; line-height: 1.45; }
+#live-shell #live-group-chat .group-route-suggestion:not([hidden]) {
+  margin: 0; border: 0; padding: 4px 0; color: var(--aqua);
+  background: none; text-decoration: underline; text-underline-offset: 3px;
+}
+#live-shell #live-group-chat .group-composer-footer {
+  flex-flow: row wrap; gap: 4px 8px; align-items: center;
+}
+#live-shell #live-group-chat .group-composer-actions {
+  width: auto; flex-wrap: wrap; margin-left: auto;
+}
+#live-shell #live-group-chat .group-composer-actions .composer-count { order: -1; flex-basis: auto; }
+#live-shell #live-group-chat-cancel:disabled { display: none; }
+#live-shell #live-group-chat :is(.group-workspace-header, .group-participants, .group-composer) {
+  background: var(--surface); border-color: var(--line);
+}
+#live-shell #live-group-chat .group-thread-scroll {
+  scrollbar-color: #49759a var(--canvas); min-width: 0; scroll-padding-block: 12px;
+}
+#live-shell #live-group-chat-scroll:focus-visible {
+  outline: 2px solid var(--aqua); outline-offset: -3px;
+}
+#live-shell #live-group-chat :is(.group-consent, .group-author-evidence):has(input:focus-visible) {
+  outline: 2px solid var(--aqua); outline-offset: -1px; border-radius: 6px;
+}
+#live-shell #live-group-chat .group-usage summary {
+  min-height: 44px; padding-block: 12px; cursor: pointer;
+}
+#live-shell #live-group-chat .group-mission-memory > summary::after {
+  content: ""; display: inline-block; width: 6px; height: 6px;
+  margin: 0 4px 3px 10px; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+#live-shell #live-group-chat .group-mission-memory[open] > summary::after {
+  transform: rotate(225deg); margin-bottom: 0;
+}
+#live-shell #live-group-chat .group-workspace-heading h2 {
+  font-family: var(--display); font-weight: 600; text-wrap: balance;
+}
+#live-shell #live-group-chat .group-member[data-active-recipient=true] {
+  background: #113248; border-color: var(--aqua);
+}
+#live-shell #live-group-chat .group-member[data-active-recipient=true] .group-avatar { box-shadow: none; }
+#live-shell #live-group-chat :is(textarea, select) {
+  background: var(--canvas); border-color: #405a79; color: var(--ink);
+}
+#live-shell #live-group-chat .group-composer-parent {
+  flex-wrap: wrap; gap: 4px 12px; background: #102840; border-color: #345676;
+}
+#live-shell #live-group-chat-parent > span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+#live-shell #live-group-chat-parent .group-author-evidence {
+  display: flex; flex: 1 0 100%; min-width: 0; align-items: center;
+  min-height: 44px; gap: 10px; margin: 0; padding-block: 8px;
+  border-top: 1px solid #365470; color: var(--ink); overflow-wrap: anywhere;
+  font-size: .875rem; line-height: 1.45;
+}
+#live-shell #live-group-chat-parent .group-author-evidence input {
+  margin: 0; flex: 0 0 19px; width: 19px; height: 19px; accent-color: var(--aqua);
+}
+#live-shell #live-group-chat .group-message[data-status=final] {
+  border-top: 1px solid var(--line); padding-top: 20px;
+}
+#live-shell #live-group-chat .group-message[data-status=final] .group-message-meta > .group-avatar {
+  top: 20px;
+}
+#live-shell .group-mission-sources {
+  display: grid; gap: 6px; margin: 14px 0 6px; max-width: 78ch;
+}
+#live-shell .group-source-heading { color: #bacfe6; font-size: .8125rem; }
+#live-shell .group-mission-sources .chat-message-citation {
+  margin: 0; background: #0d1d31; border-radius: 0 9px 9px 0;
+}
+#live-shell .group-source-ref { display: block; color: var(--aqua); font-size: .8125rem; }
+#live-shell .group-source-quote { display: block; margin-top: 3px; color: #d1dfed; }
+#live-shell #live-group-chat .group-mission-memory[open] {
+  padding: 0 12px 12px; background: var(--surface); border-radius: 12px;
+}
+#live-shell #live-group-chat .group-mission-memory > summary {
+  display: inline-flex; align-items: center; min-height: 44px;
+  color: var(--aqua); list-style: none;
+}
+#live-shell #live-group-chat .group-mission-memory > summary::-webkit-details-marker { display: none; }
+#live-shell #live-group-chat .group-mission-memory .group-message-parent {
+  display: block; background: none; border: 0; color: #b1d5fa; padding: 6px 0;
+}
+#live-shell .group-mission-memory .chat-message-recall {
+  margin-bottom: 1rem; font-size: 1rem; line-height: 1.65; color: #d5e2f1;
+}
+#live-shell .group-mission-memory :is(.chat-paragraph, .chat-list, .chat-heading-block) {
+  margin: 0 0 .65em; white-space: normal;
+}
+#live-shell .group-mission-memory .chat-list { padding-inline-start: 1.4em; }
+
+@media (max-width: 860px) {
+  #live-shell[data-view] .studio-tabs { transform: none; }
+  #live-shell[data-view] .cinematic-stage { --orb-size: min(50vw, 26svh, 248px); margin-top: 8px; }
+  #live-shell[data-view] .cinematic-stage h1 { font-size: clamp(1.625rem, 5vw, 2.25rem); }
+  #studio-rail .studio-search input { font-size: 1rem; }
+  #live-shell[data-view] .chat-message-body,
+  #live-shell #live-group-chat select,
+  #live-window-dialog [data-live-focus] select { font-size: 1rem; }
+}
+@media (max-width: 520px) {
+  #live-shell[data-view] .composer-status-pills { padding-inline: 4px; font-size: .75rem; }
+  #live-shell[data-view] #live-query { min-height: 50px; padding-inline: 4px; font-size: 1rem; }
+  #live-shell[data-view] .composer-dock { padding: 10px; }
+  #live-shell[data-view] .studio-tabs { gap: 0; }
+  #live-shell[data-view] .orbit-modes { margin: 12px auto; }
+  #live-shell[data-view] .lumen-permission-title { margin-bottom: 2px; }
+  #live-shell[data-view=talk][data-chat=idle] .suggestions:not([hidden]) { margin-top: 8px; gap: 4px; }
+  #live-shell #live-group-chat .group-workspace-header {
+    padding: 4px 8px; align-items: center; flex-wrap: nowrap;
+  }
+  #live-shell #live-group-chat .group-workspace-header:has(.group-options[open]) { flex-wrap: wrap; }
+  #live-shell #live-group-chat .group-workspace-header .group-workspace-heading { width: auto; flex: 1; }
+  #live-shell #live-group-chat .group-workspace-header:has(.group-options[open]) .group-workspace-heading {
+    flex-basis: 100%;
+  }
+  #live-shell #live-group-chat .group-header-actions { gap: 4px; }
+  #live-shell #live-group-chat .group-options[open] { flex: 1; min-width: 0; }
+  #live-shell #live-group-chat .group-options[open] > button { max-width: 100%; white-space: normal; }
+  #live-shell #live-group-chat .group-workspace-heading h2 { font-size: 1rem; }
+  #live-shell #live-group-chat-status { margin-top: 1px; font-size: .75rem; }
+  #live-shell #live-group-chat-close { width: 44px; }
+  #live-shell #live-group-chat-close span { display: none; }
+  #live-shell #live-group-chat .group-composer { padding: 4px 8px; gap: 3px; }
+  #live-shell #live-group-chat .group-destination { font-size: .75rem; }
+  #live-shell #live-group-chat .group-routing { gap: 8px; }
+  #live-shell #live-group-chat .group-recipient-row { gap: 4px; }
+  #live-shell #live-group-chat .group-recipient-row select { width: 100%; }
+  #live-shell #live-group-chat .group-composer-actions { gap: 6px; }
+  #live-shell #live-group-chat .group-composer-actions button { font-size: .8125rem; padding-inline: 8px; }
+  #live-shell #live-group-chat .group-composer-actions .composer-count { margin-right: 0; }
+  #live-shell #live-group-chat .group-thread-scroll { overscroll-behavior: auto; }
+  #live-window-dialog .window-actions button,
+  #live-window-dialog #live-window-commands button { flex: 1 1 100%; }
+}
+@media (max-width: 375px) {
+  #live-shell #live-group-chat .group-workspace-header { padding-block: 2px; }
+  #live-shell #live-group-chat .group-composer { gap: 2px; }
+  #live-shell #live-group-chat .group-destination { line-height: 1.4; }
+  #live-shell #live-group-chat .group-routing { gap: 6px; }
+  #live-shell #live-group-chat .group-routing .group-consent { gap: 5px; font-size: .75rem; }
+  #live-shell #live-group-chat .group-routing select { padding-inline: 4px; font-size: 1rem; }
+  #live-shell #live-group-chat-send { min-width: 44px; }
+  #live-shell #live-group-chat-send span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   }
 }
-
-/* Tablet & Mobile refinements. */
-@media (max-width: 1023px) {
-  .app-shell-enabled .app-topbar .masthead-session .connection { display: none; }
-  .app-shell-enabled .settings-trigger-label { display: none; }
+@media (max-height: 620px) {
+  #live-shell[data-view] .cinematic-stage { --orb-size: min(35vw, 28svh); margin: 4px auto 12px; }
+  #live-shell[data-view] .cinematic-stage h1 { margin-top: 2px; font-size: 1.625rem; }
 }
-@media (max-width: 760px) {
-  .app-shell-enabled .app-main { padding: 8px 12px 16px; }
-  .app-shell-enabled #live-shell > header.cinematic-masthead.app-topbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 4px 10px;
-    min-height: 54px;
-    gap: 6px;
+@media (prefers-reduced-motion: no-preference) {
+  #live-shell[data-view] :is(.studio-icon, .studio-tabs button, #live-send, .composer-dock) {
+    transition: color 140ms ease-out, background-color 140ms ease-out, border-color 140ms ease-out;
   }
-  .app-shell-enabled .app-topbar .brand { display: none; }
-  .app-shell-enabled .view-tab { padding: 6px 12px; font-size: 12.5px; }
-  .app-shell-enabled #live-shell[data-view="chat"] .presence-orb { width: min(100%, 144px); margin: 0 auto -8px; }
-  .app-shell-enabled #live-shell[data-view="panel"] .cinematic-stage {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "core" "left" "right";
-  }
-  .app-shell-enabled #live-shell[data-group-chat="active"] #live-group-chat {
-    height: calc(100dvh - 54px);
-  }
-  .app-shell-enabled .dock-quick-triggers { gap: 2px 8px; }
 }
-
 @media (forced-colors: active) {
-  .app-shell-enabled .app-sidebar,
-  .app-shell-enabled .app-topbar,
-  .app-shell-enabled .view-tabs,
-  .app-shell-enabled #live-shell[data-paired="true"][data-settings-open="true"] #live-settings {
-    background: Canvas;
-    color: CanvasText;
-    border-color: CanvasText;
-    box-shadow: none;
-    backdrop-filter: none;
+  #live-shell #live-group-chat-scroll:focus-visible,
+  #live-shell #live-group-chat :is(.group-consent, .group-author-evidence):has(input:focus-visible) {
+    outline-color: Highlight;
   }
-  .app-shell-enabled .view-tab[aria-selected="true"] {
-    outline: 2px solid Highlight;
-  }
+  #live-shell[data-view] .cinematic-stage .holo-core::before,
+  #live-shell[data-view] .cinematic-stage .holo-core::after { display: none; }
+  #live-shell[data-view] .studio-tabs button[aria-pressed=true] { border-color: Highlight; }
+  #live-shell[data-view] .orbit-modes .consent:has(:checked) { outline: 1px solid Highlight; }
 }

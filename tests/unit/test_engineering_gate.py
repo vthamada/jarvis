@@ -18,20 +18,24 @@ def test_engineering_gate_quick_mode() -> None:
         "mojibake check",
         "document guardrails",
         "ruff",
-    ]
-
-
-def test_engineering_gate_include_web_adds_node_tests() -> None:
-    steps = build_gate_steps(mode="quick", include_controlled=False, include_web=True)
-
-    assert [step.label for step in steps] == [
-        "mojibake check",
-        "document guardrails",
-        "ruff",
         "web node tests",
     ]
-    assert steps[-1].command[0:3] == ["node", "--test", "--test-concurrency=1"]
-    assert any(path.endswith("live-app.test.mjs") for path in steps[-1].command[3:])
+
+
+@pytest.mark.parametrize("mode", ["quick", "standard", "release"])
+def test_gate_includes_full_web_suite(mode, tmp_path) -> None:
+    steps = build_gate_steps(mode=mode, include_controlled=False, temp_root=tmp_path)
+    command = next(step.command for step in steps if step.label == "web node tests")
+    assert command[:3] == ["node", "--test", "--test-concurrency=1"]
+    expected = sorted(engineering_gate.WEB_TESTS.glob("*.test.mjs"))
+    assert any(p.name == "live-app.test.mjs" for p in expected)
+    assert list(map(Path, command[3:])) == expected
+
+
+def test_gate_rejects_missing_web_suite(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(engineering_gate, "WEB_TESTS", tmp_path)
+    with pytest.raises(RuntimeError, match="Web UI test suite not found"):
+        build_gate_steps(mode="standard", include_controlled=False, temp_root=tmp_path)
 
 
 def test_engineering_gate_standard_mode() -> None:
@@ -41,6 +45,7 @@ def test_engineering_gate_standard_mode() -> None:
         "mojibake check",
         "document guardrails",
         "ruff",
+        "web node tests",
         "pytest",
     ]
     assert "--basetemp" in steps[-1].command
@@ -53,6 +58,7 @@ def test_engineering_gate_release_mode_with_controlled() -> None:
         "mojibake check",
         "document guardrails",
         "ruff",
+        "web node tests",
         "pytest",
         "axis artifact verification",
         "release signal baseline verification",
@@ -61,13 +67,13 @@ def test_engineering_gate_release_mode_with_controlled() -> None:
         "baseline validation development",
         "baseline validation controlled",
     ]
-    assert "--basetemp" in steps[3].command
-    assert steps[7].command[-1] == "--check"
+    assert "--basetemp" in steps[4].command
+    assert steps[8].command[-1] == "--check"
 
 
 def test_release_active_cut_uses_source_module_without_editable_install() -> None:
     steps = build_gate_steps(mode="release", include_controlled=False)
-    assert steps[6].command[1:] == ["-m", "tools.verify_active_cut_baseline"]
+    assert steps[7].command[1:] == ["-m", "tools.verify_active_cut_baseline"]
     # A fresh process without site initialization cannot rely on editable installs
     # or pytest's sys.path setup. Help must load the public CLI without writing.
     result = run(
@@ -171,7 +177,8 @@ def test_quick_gate_does_not_reject_pytest_options_or_allocate_temp(tmp_path, mo
     monkeypatch.setattr(engineering_gate, "run", fake_run)
     engineering_gate.main()
 
-    assert len(calls) == 3
+    assert len(calls) == 4
+    assert calls[-1][0][0] == "node"
     assert list(tmp_path.iterdir()) == []
 
 
@@ -197,7 +204,7 @@ def test_gate_main_allocates_fresh_scoped_temp_and_shares_it(tmp_path, monkeypat
     pytest_command = calls[-1][0].command
     assert pytest_command[pytest_command.index("--basetemp") + 1] == str(first_temp / "pytest")
     engineering_gate.main()
-    assert calls[4][1] != first_temp
+    assert calls[5][1] != first_temp
     assert first_temp.is_dir()
 
 
@@ -382,7 +389,7 @@ def test_gate_selected_private_parent_overrides_unusable_system_temp(tmp_path, m
         engineering_gate, "run_step", lambda step, *, temp_root: calls.append((step, temp_root)),
     )
     engineering_gate.main()
-    assert len(calls) == 4
+    assert len(calls) == 5
     selected = calls[0][1]
     assert selected.parent == private_parent
     assert selected.is_dir() and not selected.is_relative_to(repository)
@@ -534,7 +541,7 @@ def test_gate_main_fail_fast_failure_never_reports_success_or_runs_later_steps(
     monkeypatch.setattr(engineering_gate, "run_step", fail_pytest)
     with pytest.raises(RuntimeError, match="'pytest'.*1"):
         engineering_gate.main()
-    assert executed == ["mojibake check", "document guardrails", "ruff", "pytest"]
+    assert executed == ["mojibake check", "document guardrails", "ruff", "web node tests", "pytest"]
     assert "all checks passed" not in capsys.readouterr().out
 
 

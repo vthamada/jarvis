@@ -17,12 +17,13 @@ from dataclasses import asdict, dataclass, field
 from threading import Event
 from typing import Callable
 
-from operational_service.adapters.local_report_reader import LocalReportReader
+from operational_service.adapters.local_report_reader import LocalReportReader, LocalReportReadError
 from synthesis_engine.generative_analysis import _SENSITIVE_INPUT
 
 from orchestrator_service.canonical_history import select_canonical_history
 from shared.model_inference import ModelInferencePort
 from shared.model_tool_loop import (
+    ReportUnavailable,
     ToolAuthorization,
     ToolCall,
     ToolLoopContext,
@@ -141,7 +142,8 @@ def _config_binding(config):
     )
 
 
-def run_core_tool_loop(core, config, contract, value, *, emit):
+def run_core_tool_loop(core, config, contract, value, *, emit, required_reports=None,
+                       direct_required_reads=False):
     """Recheck native governance and an exact ephemeral authorization before reads.
 
     Read-only results are not facts or grants. No effects are replayed and no
@@ -334,10 +336,15 @@ def run_core_tool_loop(core, config, contract, value, *, emit):
             # Consume before invoking the adapter. A failure is never retried by
             # this executor; the next turn requires a new normal Core request.
             consumed.add(fingerprint)
-            text = config.reader.read(
-                call.resource_id, cancellation=config.cancellation,
-                deadline_monotonic=execution_deadline,
-            )
+            try:
+                text = config.reader.read(
+                    call.resource_id, cancellation=config.cancellation,
+                    deadline_monotonic=execution_deadline,
+                )
+            except LocalReportReadError as exc:
+                if exc.unavailable:
+                    raise ReportUnavailable from None
+                raise
             if (not eligible() or type(text) is not str or not text.strip()
                     or len(text.encode("utf-8", errors="strict")) > 8192
                     or _SENSITIVE_INPUT.search(text)):
@@ -362,17 +369,29 @@ def run_core_tool_loop(core, config, contract, value, *, emit):
             max_tool_calls=config.max_tool_calls,
             cancellation=config.cancellation, clock=config.clock,
             grounded_recall=config.grounded_recall,
+            required_reports=required_reports,
+            direct_required_reads=direct_required_reads,
         )
         if not eligible():
             return ToolLoopOutcome(status="refused", error_code="context_changed"), None
-        if (outcome.status == "completed"
+        if (outcome.status in {"completed", "partial"}
                 and (_SENSITIVE_INPUT.search(outcome.analysis)
+                     or _SENSITIVE_INPUT.search(outcome.reply or "")
                      or any(_SENSITIVE_INPUT.search(c.quote) for c in outcome.citations)
                      or (outcome.recall_result is not None and any(
                          type(part) is str and _SENSITIVE_INPUT.search(part)
                          for part in (outcome.recall_result.value, outcome.recall_result.quote)
                      )))):
             return ToolLoopOutcome(status="refused", error_code="output_sensitive"), None
+        if required_reports is not None:
+            snapshot = asdict(outcome)
+
+            def checked_publication():
+                return validate_publication() or (
+                    None if asdict(outcome) == snapshot else "context_changed"
+                )
+
+            return outcome, checked_publication
         return outcome, validate_publication
     except Exception:
         return ToolLoopOutcome(status="failed", error_code="tool_loop_unavailable"), None

@@ -59,6 +59,13 @@ delegação automática ou execução paralela. Não confundir configuração co
   recusa execução/publicação; não há fallback silencioso para JARVIS genérico.
   Mutação/navegação durante ticket issued/running é recusada; cancelar entrega não
   desfaz uma operação ou commit já realizado.
+- No servidor pareado, o vencimento da sessão também sinaliza cancelamento
+  cooperativo de tickets e de execuções em grupo. O sinal usa o relógio da
+  sessão e é consultado mesmo sem GET. Se já vencer antes da admissão do
+  grupo, não iniciar recibo nem mensagem. Depois da admissão, interromper nas
+  fronteiras de leitura, continuação e repasse. Não é encerramento forçado
+  de uma inferência externa nem estorno do orçamento já usado. Um histórico
+  ou recibo existente continua disponível para reconciliação autorizada.
 - Papel/nome são dados de contexto não autoritativos, nunca grants ou declarações
   USER. Diálogo e ferramentas usam memória da conversa selecionada e busca lexical
   se o perfil host já a habilita. Contextos de agentes não viram fatos compartilhados.

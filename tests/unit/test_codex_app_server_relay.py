@@ -219,8 +219,10 @@ def test_oversized_declared_body_is_refused_before_read_or_upstream():
     relay, connection, calls, tokens = prepared()
     relay.start()
     try:
-        # Do not race a full oversized write against a correctly closing server.
-        assert post(relay, b"x", headers={"Content-Length": "512001"})[0] == 400
+        # Even one unread byte can reset a Windows socket on close. The handler
+        # test below independently verifies the case with a buffered body.
+        status, _, data = post(relay, headers={"Content-Length": "512001"}, headers_only=True)
+        assert status == 400 and data == b""
         assert not calls and not tokens and not connection.requests
         assert relay.snapshot()["reserved_requests"] == 0
     finally:
@@ -458,6 +460,20 @@ class _DuplicateHandler:
 
     def end_headers(self):
         pass
+
+
+def test_oversized_first_request_leaves_buffered_body_unread():
+    relay, connection, calls, tokens = prepared()
+    try:
+        handler = _DuplicateHandler(relay, b"x", lengths=["512001"])
+        relay._handle(handler)
+        assert handler.responses == [(400, 1)]
+        assert handler.rfile.reads == handler.rfile.read1s == []
+        assert handler.rfile.unread == 1 and handler.close_connection
+        assert not calls and not tokens and not connection.requests
+        assert relay.snapshot()["reserved_requests"] == 0
+    finally:
+        relay.close()
 
 
 @pytest.fixture

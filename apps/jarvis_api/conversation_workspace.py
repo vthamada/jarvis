@@ -8,6 +8,7 @@ Existing unrecognized directories are never scanned, imported or overwritten.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -50,6 +51,28 @@ _AGENT_TABLE = """CREATE TABLE conversation_agents (
         conversation_id TEXT PRIMARY KEY REFERENCES conversations(conversation_id),
         agent_id TEXT NOT NULL
     )"""
+_ROUTE_TABLE = """CREATE TABLE conversation_routes (
+        conversation_id TEXT PRIMARY KEY REFERENCES conversations(conversation_id),
+        destination TEXT NOT NULL
+    )"""
+_AGENT_ROUTE_TABLE = """CREATE TABLE agent_routes (
+        agent_id TEXT NOT NULL PRIMARY KEY,
+        destination TEXT NOT NULL
+    )"""
+
+
+def _route_key(identifier, destination):
+    # Never store the account binding or any credential in the workspace.
+    if type(destination) is not str or not 1 <= len(destination) <= 160:
+        _refuse()
+    return hashlib.sha256((identifier + ":" + destination).encode("ascii")).hexdigest()
+
+
+def _agent_route_key(agent_id, destination):
+    if (type(agent_id) is not str or not _AGENT.fullmatch(agent_id)
+            or type(destination) is not str or not re.fullmatch(r"[!-~]{1,160}", destination)):
+        _refuse()
+    return _route_key(agent_id, destination)
 
 
 def _refuse():
@@ -239,6 +262,12 @@ class ConversationWorkspace:
         if "conversation_agents" in catalog:
             expected.update({"conversation_agents": ("table", _AGENT_TABLE),
                              "sqlite_autoindex_conversation_agents_1": ("index", None)})
+        if "conversation_routes" in catalog:
+            expected.update({"conversation_routes": ("table", _ROUTE_TABLE),
+                             "sqlite_autoindex_conversation_routes_1": ("index", None)})
+        if "agent_routes" in catalog:
+            expected.update({"agent_routes": ("table", _AGENT_ROUTE_TABLE),
+                             "sqlite_autoindex_agent_routes_1": ("index", None)})
         if catalog != expected:
             _refuse()
         if (connection.execute("PRAGMA quick_check(1)").fetchall()[0][0] != "ok"
@@ -256,6 +285,18 @@ class ConversationWorkspace:
             for row in connection.execute("SELECT * FROM conversation_agents"):
                 _identifier(row["conversation_id"])
                 if type(row["agent_id"]) is not str or not _AGENT.fullmatch(row["agent_id"]):
+                    _refuse()
+        if "conversation_routes" in catalog:
+            for row in connection.execute("SELECT * FROM conversation_routes"):
+                _identifier(row["conversation_id"])
+                if (type(row["destination"]) is not str
+                        or not re.fullmatch("[0-9a-f]{64}", row["destination"])):
+                    _refuse()
+        if "agent_routes" in catalog:
+            for row in connection.execute("SELECT * FROM agent_routes"):
+                if (type(row["agent_id"]) is not str or not _AGENT.fullmatch(row["agent_id"])
+                        or type(row["destination"]) is not str
+                        or not re.fullmatch("[0-9a-f]{64}", row["destination"])):
                     _refuse()
         initialized = state[0]["core_initialized"]
         retained_identities = state[0]["core_file_identities"]
@@ -315,7 +356,7 @@ class ConversationWorkspace:
             except Exception:
                 _refuse()
 
-    def create(self, *, agent_id: str | None = None) -> str:
+    def create(self, *, agent_id: str | None = None, destination: str | None = None) -> str:
         with self._mutex:
             try:
                 if agent_id is not None and (type(agent_id) is not str
@@ -333,6 +374,11 @@ class ConversationWorkspace:
                         (identifier, stamp, identity.session_ref, identity.principal_ref,
                          identity.canonical_user_ref),
                     )
+                    if destination is not None:
+                        if not self._has_routes(connection):
+                            connection.execute(_ROUTE_TABLE)
+                        connection.execute("INSERT INTO conversation_routes VALUES (?,?)",
+                                           (identifier, _route_key(identifier, destination)))
                     if agent_id is not None:
                         if connection.execute("SELECT 1 FROM sqlite_master WHERE "
                                               "name='conversation_agents'").fetchone() is None:
@@ -342,6 +388,65 @@ class ConversationWorkspace:
                     connection.execute("UPDATE workspace_state SET selected_conversation_id=? "
                                        "WHERE singleton=1", (identifier,))
                 return identifier
+            except Exception:
+                _refuse()
+
+    @staticmethod
+    def _has_routes(connection):
+        return connection.execute("SELECT 1 FROM sqlite_master WHERE "
+                                  "name='conversation_routes'").fetchone() is not None
+
+    def matches_destination(self, conversation_id, destination, *, allow_legacy=False):
+        """Chat profiles cannot adopt histories with no proven destination."""
+        with self._mutex:
+            self.identity(conversation_id)
+            with self._connection() as connection:
+                row = None
+                if self._has_routes(connection):
+                    row = connection.execute(
+                        "SELECT destination FROM conversation_routes WHERE conversation_id=?",
+                        (conversation_id,),
+                    ).fetchone()
+                if row is None:
+                    return allow_legacy is True
+                return row[0] == _route_key(conversation_id, destination)
+
+    @staticmethod
+    def _has_agent_routes(connection):
+        return connection.execute("SELECT 1 FROM sqlite_master WHERE "
+                                  "name='agent_routes'").fetchone() is not None
+
+    def bind_agent_destination(self, agent_id: str, destination: str) -> None:
+        """Pin once at agent creation, never adopt an existing conversation."""
+        with self._mutex:
+            try:
+                key = _agent_route_key(agent_id, destination)
+                self.validate()
+                with self._connection() as connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    if (connection.execute("SELECT 1 FROM sqlite_master WHERE "
+                                           "name='conversation_agents'").fetchone() is not None
+                            and connection.execute("SELECT 1 FROM conversation_agents "
+                                                   "WHERE agent_id=?", (agent_id,)).fetchone()):
+                        _refuse()
+                    if not self._has_agent_routes(connection):
+                        connection.execute(_AGENT_ROUTE_TABLE)
+                    connection.execute("INSERT INTO agent_routes VALUES (?,?)", (agent_id, key))
+            except Exception:
+                _refuse()
+
+    def agent_destination_matches(self, agent_id: str, destination: str) -> bool:
+        """Missing pins never authorize a destination or acquire one on read."""
+        with self._mutex:
+            try:
+                key = _agent_route_key(agent_id, destination)
+                self.validate()
+                with self._connection() as connection:
+                    if not self._has_agent_routes(connection):
+                        return False
+                    row = connection.execute("SELECT destination FROM agent_routes "
+                                             "WHERE agent_id=?", (agent_id,)).fetchone()
+                    return row is not None and row[0] == key
             except Exception:
                 _refuse()
 
@@ -378,6 +483,37 @@ class ConversationWorkspace:
                 with self._connection() as connection:
                     return connection.execute("SELECT selected_conversation_id FROM "
                                               "workspace_state WHERE singleton=1").fetchone()[0]
+            except Exception:
+                _refuse()
+
+    def selected_identity(self) -> SessionIdentity | None:
+        """One fresh workspace check and one selection snapshot per ticket poll."""
+        return self.selected_binding()[1]
+
+    def selected_binding(self):
+        """Read selection, canonical identity and optional affinity in one fresh snapshot."""
+        with self._mutex:
+            try:
+                self.validate()
+                with self._connection() as connection:
+                    connection.execute("BEGIN")
+                    row = connection.execute(
+                        "SELECT s.selected_conversation_id, c.* FROM workspace_state s "
+                        "LEFT JOIN conversations c ON c.conversation_id=s.selected_conversation_id "
+                        "WHERE s.singleton=1"
+                    ).fetchone()
+                    if row["selected_conversation_id"] is None:
+                        return None, None, None
+                    selected = row["selected_conversation_id"]
+                    canonical = _valid_row(row)
+                    agent = None
+                    if connection.execute("SELECT 1 FROM sqlite_master WHERE "
+                                          "name='conversation_agents'").fetchone():
+                        agent = connection.execute(
+                            "SELECT agent_id FROM conversation_agents WHERE conversation_id=?",
+                            (selected,),
+                        ).fetchone()
+                    return selected, canonical, agent[0] if agent else None
             except Exception:
                 _refuse()
 

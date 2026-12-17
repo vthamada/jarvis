@@ -279,6 +279,8 @@ test("absolute session expiration fences a pending SHA and clears all projected/
     await new Promise((yes) => setTimeout(yes, 1050)); gate.resolve(); await finishHashes(); assertCleared(node);
     assert.equal(node("live-final").textContent, ""); assert.equal(node("live-query").value, "");
     assert.equal(node("live-ticket").textContent, ""); assert.match(node("live-notice").textContent, /expirou/);
+    assert.match(node("live-notice").textContent, /reinicie o servidor/i);
+    assert.match(node("live-notice").textContent, /histórico/i);
     assert.equal(calls.length, 4);
   }, { digest: async (...args) => { await gate.promise; return webcrypto.subtle.digest(...args); } });
 });

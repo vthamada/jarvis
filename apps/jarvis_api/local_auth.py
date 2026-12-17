@@ -30,6 +30,19 @@ class _Session:
     expires_at: float
 
 
+class _SessionCancellation(threading.Event):
+    """Latch expiry at cooperative boundaries, also when the browser stops polling."""
+
+    def __init__(self, active):
+        super().__init__()
+        self._active = active
+
+    def is_set(self):
+        if not super().is_set() and not self._active():
+            self.set()
+        return super().is_set()
+
+
 class LocalAuth:
     """Single active session, bounded one-use pairing and content-free failures."""
 
@@ -105,6 +118,23 @@ class LocalAuth:
     def authenticate(self, token: str) -> SessionIdentity:
         with self._lock:
             return self._active(token).identity
+
+    def work_cancellation(self, identity: SessionIdentity) -> threading.Event:
+        """A job-local signal, never a bearer, CSRF value or renewable grant."""
+        def active():
+            with self._lock:
+                session = self._session
+                if session is None or session.identity != identity:
+                    return False
+                try:
+                    if self._now() < session.expires_at:
+                        return True
+                except LocalWebRejected:
+                    return False
+                self._session = None
+                return False
+
+        return _SessionCancellation(active)
 
     def csrf(self, token: str, supplied: str) -> SessionIdentity:
         with self._lock:

@@ -765,6 +765,23 @@ def test_turn_timeout_or_cancellation_no_retry_and_explicit_owned_cleanup(tmp_pa
     assert_clean(session, processes, profile, runtimes, marker)
 
 
+def test_readers_join_before_pipe_disposal(tmp_path, monkeypatch):
+    session, processes, profile, runtimes, marker = prepared(tmp_path)
+    session.start(timeout_seconds=5)
+    child, = processes.children
+    closed_at_join = []
+    for reader in session._readers:
+        def join(*args, original=reader.join, **kwargs):
+            closed_at_join.append((child.stdout.closed, child.stderr.closed))
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(reader, "join", join)
+    session.close()
+    assert len(closed_at_join) == len(session._readers) >= 2
+    assert all(ports == (False, False) for ports in closed_at_join)
+    assert_clean(session, processes, profile, runtimes, marker)
+
+
 def test_sensitive_stderr_not_exported_by_snapshot_or_error(tmp_path):
     session, processes, profile, runtimes, marker = prepared(tmp_path, "sensitive-stderr")
     try:

@@ -55,32 +55,42 @@ def _decode(line, label, maximum):
     return value
 
 
-def _canonical_sections(final):
+def _canonical_sections(final, *, partial=False):
     """Decode the single exact renderer, shared by metadata and narration."""
+    analysis, recall, citations = _canonical_details(final, partial=partial)
+    return analysis, recall, {resource for resource, _ in citations}
+
+
+def _canonical_details(final, *, partial=False):
+    """Keep each exact resource/quote pair, including multiple quotes per report."""
     if final.count(_HEADER) != 1:
         _invalid()
     prefix, separator, section = final.partition("\n\n" + GENERATIVE_ANALYSIS_MARKER)
     if not separator or not prefix.strip():
         _invalid()
     lines = section.split("\n")
-    if len(lines) not in {4, 6, 8, 10}:
+    if len(lines) not in ({3, 5, 7} if partial else {4, 6, 8, 10}):
         _invalid()
     analysis = _decode(lines[0], "Analysis: ", 4000)
     rendered = "Analysis: " + _literal(analysis)
-    resources = set()
-    for index in range(1, len(lines) - 1, 2):
+    citations = []
+    for index in range(1, len(lines) if partial else len(lines) - 1, 2):
         resource = _decode(lines[index], "Selected report: ", 80)
         quote = _decode(lines[index + 1], "Observed quote: ", 512)
-        if _RESOURCE.fullmatch(resource) is None:
+        if _RESOURCE.fullmatch(resource) is None or (
+            partial and any(resource == previous for previous, _ in citations)
+        ):
             _invalid()
-        resources.add(resource)
+        citations.append((resource, quote))
         rendered += "\nSelected report: " + _literal(resource)
         rendered += "\nObserved quote: " + _literal(quote)
-    recall = _decode(lines[-1], "Conversation recall: ", 8192)
-    rendered += "\nConversation recall: " + _literal(recall)
+    recall = ""
+    if not partial:
+        recall = _decode(lines[-1], "Conversation recall: ", 8192)
+        rendered += "\nConversation recall: " + _literal(recall)
     if section != rendered:
         _invalid()
-    return analysis, recall, resources
+    return analysis, recall, citations
 
 
 def conversation_metadata(final, synthesis, *, expected_evidence, resource_ids):
@@ -174,7 +184,7 @@ def conversation_metadata(final, synthesis, *, expected_evidence, resource_ids):
         _invalid()
 
 
-def conversation_narration(result):
+def conversation_narration(result, *, adaptive=False):
     """Read-only speech of a server-owned completed native conversation result.
 
     This does not establish ticket, account, provenance or source authority. The
@@ -192,7 +202,8 @@ def conversation_narration(result):
     }
     try:
         if (type(result) is not dict or set(result) != fields
-                or result["intent"] != "analysis" or result["governance_decision"] != "allow"
+                or result["intent"] != ("general_assistance" if adaptive else "analysis")
+                or result["governance_decision"] != "allow"
                 or result["evidence_mode"] != "core_local"
                 or result["generative_status"] != "disabled" or result["authority"] != "none"
                 or result["conversation_status"] != "completed"):

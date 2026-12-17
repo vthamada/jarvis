@@ -16,11 +16,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Callable
 
-from apps.jarvis_console.bootstrap import ensure_src_paths
+from apps.jarvis_console.bootstrap import ROOT, ensure_src_paths
 
 ensure_src_paths()
 
 from governance_service.service import GovernanceService
+from knowledge_service.service import KnowledgeService
 from memory_service.service import MemoryService
 from observability_service.service import ObservabilityService
 from operational_service.service import OperationalService
@@ -48,8 +49,13 @@ class _LocalOnlyObservability(ObservabilityService):
 
 def _isolated_core(runtime: Path) -> OrchestratorService:
     governance = GovernanceService()
+    curated = ROOT / "knowledge" / "curated"
     return OrchestratorService(
         governance_service=governance,
+        knowledge_service=KnowledgeService(
+            corpus_path=str(curated / "v1_corpus.json"),
+            domain_registry_path=str(curated / "domain_registry.json"),
+        ),
         memory_service=MemoryService(
             database_url=f"sqlite:///{(runtime / 'memory.db').as_posix()}"
         ),

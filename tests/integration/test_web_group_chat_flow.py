@@ -1,6 +1,8 @@
 """Real native Core and SQLite; scripted inference only at its public port."""
 
 import json
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from threading import Event
 
@@ -101,6 +103,41 @@ def test_mentions_tools_explicit_handoff_shared_memory_restart_and_other_group_c
         assert fresh_profile.application_turns_reserved == 3
     finally:
         restored.close()
+
+
+def test_page_opens_one_pair_and_rechecks_second_reply_after_tamper(tmp_path, monkeypatch):
+    from apps.jarvis_api import group_chat_projection
+
+    service, profile, _ = open_service(tmp_path / "owned")
+    owner = identity("a")
+    opened = []
+    original = group_chat_projection._open
+
+    def track(path, stack, deadline):
+        opened.append(path.name)
+        return original(path, stack, deadline)
+
+    try:
+        _, _, group = roster(service, owner)
+        monkeypatch.setattr(group_chat_projection, "_open", track)
+        assert service.group_chat(owner, group["group_id"])["messages"] == []
+        assert opened == []
+        _, page = send(service, owner, group, '@Pesquisador @"Revisor técnico" olá.')
+        _, second = replies(page)
+        opened.clear()
+        assert service.group_chat(owner, group["group_id"]) == page
+        assert opened == ["memory.db", "events.db"]
+        with closing(sqlite3.connect(service.runtime_dir / "events.db")) as db, db:
+            assert db.execute(
+                "DELETE FROM internal_events WHERE request_id=? AND event_name='memory_recorded'",
+                (second["request_id"],),
+            ).rowcount == 1
+        with pytest.raises(LocalWebRejected, match="group_chat_unavailable"):
+            service.group_chat(owner, group["group_id"])
+        assert opened == ["memory.db", "events.db"] * 2
+        assert profile.application_turns_reserved == 2
+    finally:
+        service.close()
 
 
 def test_direct_multiple_mentions_only_targets_and_no_implicit_broadcast(tmp_path):

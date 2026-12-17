@@ -106,13 +106,12 @@ def test_capabilities_endpoint_requires_paired_session_and_csrf_and_serves_live_
             "agent_profiles": False,
         }
 
-        # Root HTML injects capability flags and serves allowlisted /app-shell.css.
+        # Root HTML keeps mode capabilities private and serves allowlisted /app-shell.css.
         conn.request("GET", "/", headers={"Host": f"{host}:{port}"})
         root_res = conn.getresponse()
         root_html = root_res.read().decode("utf-8")
         assert root_res.status == 200
-        assert 'data-capabilities-known="true"' in root_html
-        assert 'data-generative-enabled="false"' in root_html
+        assert 'data-capabilities-known="true"' not in root_html
         assert 'href="/app-shell.css"' in root_html
 
         conn.request("GET", "/app-shell.css", headers={"Host": f"{host}:{port}"})
@@ -140,6 +139,17 @@ def test_capabilities_endpoint_requires_paired_session_and_csrf_and_serves_live_
         ticket_body = json.loads(ticket_res.read())
         assert ticket_res.status == 201
         ticket = ticket_body["ticket"]
+        common = {
+            "Host": f"{host}:{port}", "Origin": f"http://{host}:{port}",
+            "X-Jarvis-Client": "local-web-v1", "Cookie": cookie,
+        }
+        for verb, suffix in [("GET", "events"), ("POST", "cancel")]:
+            conn.request(verb, f"/api/results/{ticket}/{suffix}",
+                         body="{}" if verb == "POST" else None,
+                         headers={**common, "Content-Type": "application/json"})
+            denied = conn.getresponse()
+            assert denied.status == 403
+            assert ticket not in denied.read().decode()
 
         conn.request(
             "POST",
@@ -186,10 +196,59 @@ def test_capabilities_endpoint_requires_paired_session_and_csrf_and_serves_live_
         service.close()
 
 
+
+def test_running_ticket_phase_and_cancellation_are_owned_and_never_resubmit(tmp_path):
+    from threading import Event
+
+    import pytest
+
+    from apps.jarvis_api.contracts import TICKET_SECONDS, LocalWebRejected, SessionIdentity
+
+    started, release = Event(), Event()
+    calls = []
+
+    class PausedCore:
+        def handle_input(self, contract):
+            calls.append(contract)
+            started.set()
+            release.wait(TICKET_SECONDS)
+            raise RuntimeError("outcome unknown")
+
+    owner = SessionIdentity("owner", "operator", "user")
+    foreign = SessionIdentity("foreign", "operator", "user")
+    service = AnalysisService(tmp_path / "test-ticket", core_factory=lambda _: PausedCore())
+    try:
+        ticket = service.issue_ticket(owner)["ticket"]
+        service.submit(owner, ticket, "Test")
+        assert started.wait(TICKET_SECONDS)
+        phase, current = service.wait_for_change(owner, ticket)
+        assert (phase, current["status"]) == ("governance_and_core", "running")
+        for method in (service.wait_for_change, service.cancel_ticket):
+            with pytest.raises(LocalWebRejected):
+                method(foreign, ticket)
+        assert not service._tickets[ticket].cancelled.is_set()
+        assert service.cancel_ticket(owner, ticket)["status"] == "running"
+        assert service._tickets[ticket].cancelled.is_set()
+        release.set()
+        service._worker.join(TICKET_SECONDS)
+        phase, current = service.wait_for_change(owner, ticket)
+        assert phase == current["status"] == "failed"
+        assert current["error_code"] == "analysis_outcome_unknown"
+        assert current["result"] is None
+        with pytest.raises(LocalWebRejected):
+            service.submit(owner, ticket, "Test")
+        assert len(calls) == 1
+    finally:
+        release.set()
+        service.close()
+
+
 def test_conversation_previews_endpoint_reads_first_turn_titles_safely(tmp_path: Path) -> None:
     import sqlite3
     import threading
+    from contextlib import closing
 
+    from apps.jarvis_api.contracts import TICKET_SECONDS
     from apps.jarvis_api.conversation_workspace import ConversationWorkspace
 
     ws_dir = tmp_path / "workspace"
@@ -252,25 +311,29 @@ def test_conversation_previews_endpoint_reads_first_turn_titles_safely(tmp_path:
             "schema_version": "jarvis-local-conversation-previews-v1",
             "previews": {},
         }
-
-        # Populate a turn in memory.db and verify read-only preview extraction.
-        from contextlib import closing
-
-        session_ref = workspace.identity(conv_id).session_ref
-        for db_name in ("memory.db", "events.db"):
-            with closing(sqlite3.connect(workspace.runtime_dir / db_name)) as db:
-                if db_name == "memory.db":
-                    db.execute(
-                        "CREATE TABLE interaction_turns ("
-                        "session_id TEXT, request_content TEXT, response_text TEXT)"
-                    )
-                    db.execute(
-                        "INSERT INTO interaction_turns VALUES (?, ?, ?)",
-                        (session_ref, "Comparar   métricas de latência do piloto", "ok"),
-                    )
-                else:
-                    db.execute("CREATE TABLE internal_events (event_name TEXT)")
-                db.commit()
+        headers = {
+            "Host": f"{host}:{port}", "Origin": f"http://{host}:{port}",
+            "X-Jarvis-Client": "local-web-v1", "Cookie": cookie, "X-Jarvis-CSRF": csrf,
+            "Content-Type": "application/json", "X-Jarvis-Conversation": conv_id,
+        }
+        conn.request("POST", "/api/tickets", body="{}", headers=headers)
+        ticket = json.loads(conn.getresponse().read())["ticket"]
+        query = "Comparar   métricas de latência do piloto"
+        conn.request("POST", "/api/analysis", body=json.dumps({"ticket": ticket, "query": query}),
+                     headers=headers)
+        issued = conn.getresponse()
+        issued.read()
+        assert issued.status == 202
+        service._worker.join(TICKET_SECONDS)
+        assert not service._worker.is_alive()
+        conn.request("GET", f"/api/results/{ticket}/events", headers=headers)
+        terminal = conn.getresponse()
+        assert terminal.status == 200
+        data = terminal.read().decode()
+        assert data.startswith("event: done\ndata: ")
+        assert json.loads(data.split("data: ", 1)[1])["status"] == "completed"
+        conn.request("POST", f"/api/results/{ticket}/cancel", body="{}", headers=headers)
+        assert json.loads(conn.getresponse().read())["cancel_signalled"] is False
         conn.request(
             "GET",
             "/api/conversations/previews",
@@ -289,6 +352,11 @@ def test_conversation_previews_endpoint_reads_first_turn_titles_safely(tmp_path:
             "schema_version": "jarvis-local-conversation-previews-v1",
             "previews": {conv_id: "Comparar métricas de latência do piloto"},
         }
+        with closing(sqlite3.connect(workspace.runtime_dir / "memory.db")) as db:
+            db.execute("UPDATE interaction_turns SET request_content='not verified'")
+            db.commit()
+        conn.request("GET", "/api/conversations/previews", headers=headers)
+        assert json.loads(conn.getresponse().read())["previews"] == {}
         conn.close()
     finally:
         server.shutdown()

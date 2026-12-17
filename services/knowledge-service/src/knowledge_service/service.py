@@ -96,8 +96,17 @@ class TechnologyRadarIntakeAssessment:
     priority_mutation_allowed: bool = False
 
 
-DEFAULT_CORPUS_PATH = Path.cwd() / "knowledge" / "curated" / "v1_corpus.json"
-DEFAULT_DOMAIN_REGISTRY_PATH = Path.cwd() / "knowledge" / "curated" / "domain_registry.json"
+# In source/editable checkouts the service is nested under services; a flat
+# package places knowledge beside knowledge_service. Never search the caller's
+# working directory or a different checkout when a resource is missing.
+_PACKAGE = Path(__file__).resolve().parent
+_ROOT = (
+    _PACKAGE.parents[3]
+    if _PACKAGE.parts[-4:] == ("services", "knowledge-service", "src", "knowledge_service")
+    else _PACKAGE.parent
+)
+DEFAULT_CORPUS_PATH = _ROOT / "knowledge" / "curated" / "v1_corpus.json"
+DEFAULT_DOMAIN_REGISTRY_PATH = _ROOT / "knowledge" / "curated" / "domain_registry.json"
 
 
 class KnowledgeService:

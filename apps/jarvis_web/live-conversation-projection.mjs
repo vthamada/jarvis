@@ -76,39 +76,48 @@ function readableRecall(value) {
   if (!text(quote, 1024) || literal(quote, false) !== source) invalid();
   return prefix + "“" + quote + "”";
 }
+// Decode an annex only after the parent has admitted the version and metadata.
+// A gap never has a recall section or model analysis: only one excerpt per source.
+export async function projectReportAnnex(final, analysisCount, recallCount, observations, evidenceMode, partial = false) {
+  if (final.split(marker).length !== 2) invalid();
+  const delimiter = "\n\n" + marker + "\n", index = final.indexOf(delimiter);
+  if (index <= 0 || !text(final.slice(0, index), 131072)) invalid();
+  const block = final.slice(index + 2);
+  if (block.length > 131072 || /[^\x00-\x7f]/.test(block)) invalid();
+  const lines = block.split("\n");
+  const end = lines.length - (partial ? 0 : 1);
+  if (end < 4 || end > 10 || end % 2 !== 0 ||
+    lines[0] !== marker || !lines[1].startsWith("Analysis: ") ||
+    (!partial && !lines.at(-1).startsWith("Conversation recall: "))) invalid();
+  const analysis = read(lines[1].slice(10), 4000);
+  const recall = partial ? "" : read(lines.at(-1).slice(21), 8192);
+  if (count(analysis) !== analysisCount || count(recall) !== recallCount ||
+    (partial && analysis !== "Partial: lacuna na verificação das fontes. Apenas trechos confirmados.")) invalid();
+  const citations = [];
+  for (let line = 2; line < end; line += 2) {
+    if (!lines[line].startsWith("Selected report: ") || !lines[line + 1].startsWith("Observed quote: ")) invalid();
+    const sourceRef = read(lines[line].slice(17), 80), quote = read(lines[line + 1].slice(16), 512);
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(sourceRef)) invalid();
+    citations.push(Object.freeze({ sourceRef, quote }));
+  }
+  const distinct = new Set(citations.map((item) => item.sourceRef)).size;
+  if (distinct > observations || (partial && (distinct !== observations || distinct !== citations.length))) invalid();
+  const attributedRecall = partial ? "" : readableRecall(recall);
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(final));
+  if (!(digest instanceof ArrayBuffer) || digest.byteLength !== 32) invalid();
+  return Object.freeze({
+    ...(partial ? { partial: true, analysis: "Não consegui concluir a análise. Estes são os trechos que pude confirmar:" } : { analysis }),
+    recall: attributedRecall, citations: Object.freeze(citations), evidenceMode,
+    canonicalSha256: Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("") });
+}
 export async function projectConversationResult(result) {
   try {
-    const value = snapshot(result), final = value.response_text;
-    if (final.split(marker).length !== 2) invalid();
-    const delimiter = "\n\n" + marker + "\n", index = final.indexOf(delimiter);
-    if (index <= 0 || !text(final.slice(0, index), 131072)) invalid();
-    const block = final.slice(index + 2);
-    if (block.length > 131072 || /[^\x00-\x7f]/.test(block)) invalid();
-    const lines = block.split("\n");
-    if (lines.length < 5 || lines.length > 11 || lines.length % 2 !== 1 ||
-      lines[0] !== marker || !lines[1].startsWith("Analysis: ") ||
-      !lines.at(-1).startsWith("Conversation recall: ")) invalid();
-    const analysis = read(lines[1].slice(10), 4000);
-    const recall = read(lines.at(-1).slice(21), 8192);
-    if (count(analysis) !== value.conversation_analysis_characters ||
-      count(recall) !== value.conversation_recall_characters) invalid();
-    const citations = [];
-    for (let line = 2; line < lines.length - 1; line += 2) {
-      if (!lines[line].startsWith("Selected report: ") || !lines[line + 1].startsWith("Observed quote: ")) invalid();
-      const sourceRef = read(lines[line].slice(17), 80), quote = read(lines[line + 1].slice(16), 512);
-      if (!/^[A-Za-z0-9_-]{1,64}$/.test(sourceRef)) invalid();
-      citations.push(Object.freeze({ sourceRef, quote }));
-    }
-    if (citations.length < 1 || citations.length > 4 ||
-      new Set(citations.map((item) => item.sourceRef)).size > value.conversation_observation_count) invalid();
-    const attributedRecall = readableRecall(recall);
-    const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(final));
-    if (!(digest instanceof ArrayBuffer) || digest.byteLength !== 32) invalid();
+    const value = snapshot(result);
+    const projection = await projectReportAnnex(value.response_text, value.conversation_analysis_characters,
+      value.conversation_recall_characters, value.conversation_observation_count, value.conversation_evidence_mode);
     const current = snapshot(result);
     if (fields.some((field) => current[field] !== value[field])) invalid();
-    return Object.freeze({ analysis, recall: attributedRecall,
-      citations: Object.freeze(citations), evidenceMode: value.conversation_evidence_mode,
-      canonicalSha256: Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("") });
+    return projection;
   } catch {
     return null;
   }

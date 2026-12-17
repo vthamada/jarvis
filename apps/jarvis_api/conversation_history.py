@@ -11,7 +11,7 @@ import sqlite3
 import time
 from contextlib import ExitStack, closing
 
-from apps.jarvis_api.contracts import TICKET_PATTERN, LocalWebRejected
+from apps.jarvis_api.contracts import ADAPTIVE_DIALOGUE_SCHEMA, TICKET_PATTERN, LocalWebRejected
 from apps.jarvis_console.conversation_export import (
     _digest,
     _generative,
@@ -21,6 +21,10 @@ from apps.jarvis_console.conversation_export import (
 )
 
 _NAMES = ("input_received", "governance_checked", "response_synthesized", "memory_recorded")
+_ADMITTED = "adaptive_turn_admitted"
+_POLICY = "model_tool_loop_governance_checked"
+_GRANT = "model_tool_loop_tool_authorized"
+_OBSERVED = "model_tool_loop_tool_observed"
 _MEMORY = re.compile(r"mem-record-[a-f0-9]{8}\Z")
 _INTENT = re.compile(r"[a-z][a-z_]{0,63}\Z")
 _RECORD_ID = "CASE WHEN json_valid(payload) THEN json_extract(payload, '$.memory_record_id') END"
@@ -46,7 +50,96 @@ def unique_memory_record(path, record_ref):
         ).fetchone()[0] == 1
 
 
-def _entry(memory, events, row, identity):
+def _read_authorizations(events, request, session, required_reports):
+    """One host admission; each observed digest must follow its policy and grant."""
+    rows = events.execute(
+        "SELECT event_name,request_id,correlation_id,session_id,mission_id,source_service,"
+        "CASE WHEN length(CAST(payload AS BLOB))<=8192 THEN payload END AS payload "
+        "FROM internal_events WHERE (request_id=? OR correlation_id=?) "
+        "AND event_name IN (?,?,?,?) ORDER BY rowid LIMIT 11",
+        (request, request, _ADMITTED, _POLICY, _GRANT, _OBSERVED),
+    ).fetchall()
+    if not 1 <= len(rows) <= 10 or rows[0]["event_name"] != _ADMITTED:
+        raise ValueError()
+    for row in rows:
+        if (row["request_id"] != request or row["correlation_id"] != request
+                or row["mission_id"] is not None or row["session_id"] != session
+                or row["source_service"] != "orchestrator-service"):
+            raise ValueError()
+    admission = _payload(rows[0]["payload"])
+    required = admission.get("required_count")
+    if (type(required) is not int or not 0 <= required <= 3
+            or required_reports is not None and required != len(required_reports)
+            or admission != {"scope": "host_readonly", "authority": "none",
+                             "required_count": required, "handoffs": []}):
+        raise ValueError()
+    policy, granted, observed = {}, set(), set()
+    for row in rows[1:]:
+        name, data = row["event_name"], _payload(row["payload"])
+        key = data.get("call_fingerprint" if name == _POLICY else "fingerprint")
+        if type(key) is not str or not re.fullmatch("[0-9a-f]{64}", key):
+            raise ValueError()
+        if name == _POLICY:
+            if (key in policy or data.get("tool") != "read_local_report"
+                    or data.get("authority") != "core_policy"):
+                raise ValueError()
+            policy[key] = data
+        elif name == _GRANT:
+            if key in granted or policy[key]["decision"] != "allow":
+                raise ValueError()
+            granted.add(key)
+        elif name == _OBSERVED:
+            if key not in granted or not re.fullmatch("[0-9a-f]{64}", data["text_sha256"]):
+                raise ValueError()
+            granted.remove(key)
+            resource = policy[key]["resource_id_sha256"]
+            if resource in observed or not re.fullmatch("[0-9a-f]{64}", resource):
+                raise ValueError()
+            observed.add(resource)
+        else:
+            raise ValueError()
+    return required, observed
+
+
+def _adaptive_metadata(events, request, session, final, synthesis, *, required_reports=None,
+                       expected_evidence=None, resource_ids=None, group_reports=None):
+    from apps.jarvis_api.conversation_projection import _canonical_sections
+    from apps.jarvis_api.dialogue_tools_projection import dialogue_tools_metadata
+
+    contract = group_reports if group_reports is not None else required_reports
+    required, observed = _read_authorizations(events, request, session, contract)
+    status = synthesis["model_tool_loop_status"]
+    # A room can mandate the whole original roster, never a fresh profile on reopen.
+    if group_reports and (status not in {"completed", "partial"} or not observed
+                          or not observed <= {_digest(key) for key in group_reports}):
+        raise ValueError()
+    cited = set()
+    if status in {"completed", "partial"}:
+        _, _, cited = _canonical_sections(final, partial=status == "partial")
+        if (len(observed) != synthesis["model_tool_loop_observation_count"]
+                or not {_digest(key) for key in cited}.issubset(observed)
+                or status == "completed" and (
+                    len(cited) < required or not set(contract or ()).issubset(cited))):
+            raise ValueError()
+    if synthesis.get("model_dialogue_status") == "completed" and (required or observed):
+        raise ValueError()
+    if required_reports is None:
+        # Historical projection never opens files or derives new permissions.
+        expected_evidence = (synthesis.get("model_tool_loop_evidence_mode")
+                             or synthesis.get("model_dialogue_evidence_mode") or "live")
+        resource_ids = cited or {"archived"}
+    return dialogue_tools_metadata(final, synthesis, expected_evidence=expected_evidence,
+                                   resource_ids=resource_ids, adaptive=True)
+
+
+def adaptive_readback(path, contract, final, synthesis, **options):
+    with ExitStack() as stack:
+        events = _open(path, stack, time.monotonic() + 5)
+        return _adaptive_metadata(events, contract.request_id, contract.session_id,
+                                  final, synthesis, **options)
+
+
+def _entry(memory, events, row, identity, *, group_reports=None):
     query, final = _text(row["request_content"], 4000), _text(row["response_text"], 131072)
     if row["user_id"] != identity.canonical_user_ref or row["mission_id"] is not None:
         raise ValueError()
@@ -63,9 +156,11 @@ def _entry(memory, events, row, identity):
         "SELECT event_name,timestamp,source_service,request_id,correlation_id,session_id,"
         "mission_id,CASE WHEN length(CAST(payload AS BLOB))<=1048576 THEN payload END AS payload "
         "FROM internal_events WHERE (request_id=? OR correlation_id=?) "
-        "AND event_name IN (?,?,?,?) LIMIT 5", (request, request, *_NAMES),
+        "AND event_name IN (?,?,?,?,?) LIMIT 6", (request, request, *_NAMES, _ADMITTED),
     ).fetchall()
-    if len(records) != 4 or {r["event_name"] for r in records} != set(_NAMES):
+    names = {r["event_name"] for r in records}
+    adaptive = _ADMITTED in names
+    if len(records) != len(names) or names - {_ADMITTED} != set(_NAMES):
         raise ValueError()
     if any(r["request_id"] != request or r["correlation_id"] != request
            or r["session_id"] != identity.session_ref or r["mission_id"] is not None
@@ -110,7 +205,9 @@ def _entry(memory, events, row, identity):
     if ((tool_status != "disabled" and dialogue_status != "disabled")
             or ((tool_status != "disabled" or dialogue_status != "disabled")
                 and generation["generative_status"] != "disabled")
-            or (tool_status == "completed" and (decision != "allow" or intent != "analysis"))
+            or (tool_status in {"completed", "partial"} and (
+                decision != "allow"
+                or intent != ("general_assistance" if adaptive else "analysis")))
             or (dialogue_status == "completed" and
                 (decision != "allow" or intent != "general_assistance"))):
         raise ValueError()
@@ -119,7 +216,13 @@ def _entry(memory, events, row, identity):
               "timestamp": row["timestamp"], "evidence_mode": "core_local",
               "generative_status": generation["generative_status"], "authority": "none"}
     schema = "jarvis-local-analysis-v1"
-    if synthesis.get("model_tool_loop_status", "disabled") != "disabled":
+    if group_reports and not adaptive:
+        raise ValueError()
+    if adaptive:
+        result.update(_adaptive_metadata(events, request, identity.session_ref, final, synthesis,
+                                         group_reports=group_reports))
+        schema = ADAPTIVE_DIALOGUE_SCHEMA
+    elif synthesis.get("model_tool_loop_status", "disabled") != "disabled":
         from apps.jarvis_api.conversation_projection import (
             _canonical_sections,
             conversation_metadata,
@@ -145,6 +248,47 @@ def _entry(memory, events, row, identity):
     return {"request_ref": request, "schema_version": schema, "result": result}
 
 
+_TURN_COLUMNS = (
+    "SELECT rowid AS turn_row_id,session_id,user_id,mission_id,intent,timestamp,"
+    "CASE WHEN length(request_content)<=4000 THEN request_content END request_content,"
+    "CASE WHEN length(response_text)<=131072 THEN response_text END response_text "
+    "FROM interaction_turns WHERE session_id=? "
+)
+
+
+def read_previews(runtime, conversations):
+    """Optional titles use the same ownership and evidence checks as turn readback."""
+    memory_path, events_path = runtime / "memory.db", runtime / "events.db"
+    if not conversations or not memory_path.exists() or not events_path.exists():
+        return {}
+    previews = {}
+    deadline = time.monotonic() + 2
+    try:
+        with ExitStack() as stack:
+            memory, events = (_open(path, stack, deadline) for path in (memory_path, events_path))
+            for conversation_id, identity in conversations[:20]:
+                if time.monotonic() >= deadline:
+                    break
+                row = memory.execute(
+                    _TURN_COLUMNS + "ORDER BY rowid ASC LIMIT 1",
+                    (identity.session_ref,),
+                ).fetchone()
+                if row is None:
+                    continue
+                try:
+                    query = _entry(memory, events, row, identity)["result"]["query"]
+                except (ValueError, TypeError, KeyError, LocalWebRejected):
+                    continue
+                title = " ".join(query.split())
+                if title:
+                    previews[conversation_id] = (
+                        title if len(title) <= 72 else title[:71].rstrip() + "…"
+                    )
+    except sqlite3.Error:
+        return {}
+    return previews
+
+
 def read_turns(runtime, identity, conversation_id, before=None):
     try:
         if before is not None and (type(before) is not str
@@ -160,10 +304,7 @@ def read_turns(runtime, identity, conversation_id, before=None):
             deadline = time.monotonic() + 5
             memory, events = (_open(path, stack, deadline) for path in (memory_path, events_path))
             rows = memory.execute(
-                "SELECT rowid AS turn_row_id,session_id,user_id,mission_id,intent,timestamp,"
-                "CASE WHEN length(request_content)<=4000 THEN request_content END request_content,"
-                "CASE WHEN length(response_text)<=131072 THEN response_text END response_text "
-                "FROM interaction_turns WHERE session_id=? AND (? IS NULL OR rowid<?) "
+                _TURN_COLUMNS + "AND (? IS NULL OR rowid<?) "
                 "ORDER BY rowid DESC LIMIT 5",
                 (identity.session_ref, before, int(before) if before is not None else None),
             ).fetchall()
@@ -182,39 +323,3 @@ def read_turns(runtime, identity, conversation_id, before=None):
             return page
     except Exception:
         raise LocalWebRejected("conversation_history_unavailable") from None
-
-
-def read_previews(
-    runtime, conversations: list[tuple[str, str]], max_chars: int = 72,
-) -> dict[str, str]:
-    """Read bounded first-turn titles for up to 20 workspace conversations (read-only)."""
-    memory_path = runtime / "memory.db"
-    if not conversations or not memory_path.exists():
-        return {}
-    bounded = conversations[:20]
-    previews: dict[str, str] = {}
-    try:
-        with ExitStack() as stack:
-            memory = _open(memory_path, stack, time.monotonic() + 2)
-            for conversation_id, session_ref in bounded:
-                row = memory.execute(
-                    "SELECT CASE WHEN length(request_content)<=4000 "
-                    "THEN request_content END AS request_content "
-                    "FROM interaction_turns WHERE session_id=? "
-                    "ORDER BY rowid ASC LIMIT 1",
-                    (session_ref,),
-                ).fetchone()
-                if row is None or type(row["request_content"]) is not str:
-                    continue
-                cleaned = "".join(
-                    ch if ch >= " " else " " for ch in row["request_content"]
-                ).strip()
-                cleaned = " ".join(cleaned.split())
-                if not cleaned:
-                    continue
-                if len(cleaned) > max_chars:
-                    cleaned = cleaned[: max_chars - 1].rstrip() + "…"
-                previews[conversation_id] = cleaned
-    except Exception:
-        return {}
-    return previews

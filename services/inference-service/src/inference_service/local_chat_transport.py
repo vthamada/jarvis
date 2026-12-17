@@ -22,7 +22,11 @@ from time import monotonic
 from urllib.parse import urlsplit
 
 from inference_service.phase_timing import emit_phase
-from inference_service.tool_loop_format import tool_loop_format_state
+from inference_service.tool_loop_format import (
+    _matches,
+    tool_loop_request_profile,
+    tool_loop_response_format,
+)
 
 LOCAL_CHAT_ERROR_CODES = frozenset({
     "invalid_timeout", "invalid_cancellation", "invalid_clock", "invalid_request_payload",
@@ -82,6 +86,37 @@ def _endpoint(value: str) -> tuple[str, int, int, str]:
         raise ValueError("invalid_local_chat_endpoint") from None
 
 
+def _qwen_recall_projection(payload, body):
+    """Local wire only. The validated, fingerprinted host envelope is unchanged."""
+    messages = payload["messages"]
+    if (payload["model"] != "qwen3:4b-instruct" or len(messages) != 2
+            or messages[0]["role"] != "system" or not body.get("history")
+            or type(body.get("agent_context")) is not dict
+            or body["agent_context"].get("peer_context") != ""
+            or body["continuation"].get("required_unread_resource_ids") != []):
+        return None
+    from shared.model_tool_loop import compact_agent_recall_instructions
+
+    instructions = compact_agent_recall_instructions(messages[0]["content"])
+    if instructions is None:
+        return None
+    # _messages_context rejects mixed envelopes. tool_loop_request_profile
+    # has already checked *every* history pair against the exact ordered
+    # records. USER IDs remain verbatim; assistant IDs are never citable.
+    records = [
+        row if row["speaker"] == "user" else {"speaker": "assistant", "content": row["content"]}
+        for row in body["conversation_recall"]["records"]
+    ]
+    projected = body.copy()
+    del projected["history"]
+    projected["conversation_recall"] = {"records": records}
+    return dict(payload, messages=[
+        {"role": "system", "content": instructions},
+        {"role": "user", "content": json.dumps(projected, ensure_ascii=False,
+                                               allow_nan=False, separators=(",", ":"))},
+    ])
+
+
 def _request_bytes(payload: object, limit: int, *, native_tool_calls: bool = False,
                    bound_tool_progress: bool = False) -> bytes:
     fields = {"model", "messages", "n", "stream"}
@@ -109,6 +144,7 @@ def _request_bytes(payload: object, limit: int, *, native_tool_calls: bool = Fal
         raise LocalChatTransportError("invalid_request_payload")
     if bound_tool_progress and "response_format" not in payload:
         raise LocalChatTransportError("invalid_request_payload")
+    projected = None
     if "response_format" in payload:
         try:
             if bound_tool_progress:
@@ -116,8 +152,22 @@ def _request_bytes(payload: object, limit: int, *, native_tool_calls: bool = Fal
 
                 progress_format_state(payload["response_format"], payload["messages"])
             else:
-                tool_loop_format_state(payload["response_format"])
-        except (ValueError, TypeError, RecursionError):
+                # A valid template alone cannot widen another phase or enable
+                # recall without admitted history. Bind the exact host/Hermes
+                # envelope even when a final has replaced the reply branch.
+                from inference_service.progress_schema import _messages_context
+
+                body = _messages_context(payload["messages"], allow_legacy_phase=True)
+                wire = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+                kinds, grounded, empty = tool_loop_request_profile(wire)
+                expected = tool_loop_response_format(
+                    kinds, grounded_recall=grounded, empty_recall=empty,
+                )
+                if not _matches(payload["response_format"], expected):
+                    raise ValueError
+                if grounded and not empty and kinds == ("tool_call", "reply"):
+                    projected = _qwen_recall_projection(payload, body)
+        except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
             raise LocalChatTransportError("invalid_request_payload") from None
     messages = payload["messages"]
     if type(messages) is not list or not 1 <= len(messages) <= 33:
@@ -146,6 +196,12 @@ def _request_bytes(payload: object, limit: int, *, native_tool_calls: bool = Fal
         raise LocalChatTransportError("invalid_request_payload") from None
     if len(raw) > limit:
         raise LocalChatTransportError("request_limit_exceeded")
+    if projected is not None:
+        # Both the original and the actual request must fit the same budget.
+        compact = json.dumps(projected, ensure_ascii=False, allow_nan=False,
+                             separators=(",", ":")).encode("utf-8", errors="strict")
+        if len(compact) < len(raw):
+            return compact
     return raw
 
 

@@ -23,12 +23,12 @@ from apps.jarvis_api.dialogue_tools_projection import dialogue_tools_narration
 from apps.jarvis_api.local_server import LocalWebHandler, create_server
 
 
-def start(path, profile):
+def start(path, profile, *, adaptive=False):
     workspace = ConversationWorkspace(path, authorized=True)
     service = server = thread = None
     try:
         service = AnalysisService(workspace.runtime_dir, conversation_workspace=workspace,
-                                  conversation_profile=profile)
+                                  conversation_profile=profile, adaptive_dialogue=adaptive)
         server = create_server(service)
         thread = threading.Thread(target=lambda: server.serve_forever(poll_interval=0.01),
                                   daemon=True)

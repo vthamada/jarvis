@@ -254,29 +254,41 @@ class FixedReadinessMcpClient:
         if process is not None:
             if process.stdin is not None:
                 process.stdin.close()
-            if process.returncode is None:
+            try:
+                await asyncio.wait_for(process.wait(), timeout=0.2)
+            except TimeoutError:
+                try:
+                    process.terminate()
+                except ProcessLookupError:
+                    pass
                 try:
                     await asyncio.wait_for(process.wait(), timeout=0.2)
                 except TimeoutError:
                     try:
-                        process.terminate()
+                        process.kill()
                     except ProcessLookupError:
                         pass
-                    try:
-                        await asyncio.wait_for(process.wait(), timeout=0.2)
-                    except TimeoutError:
-                        try:
-                            process.kill()
-                        except ProcessLookupError:
-                            pass
-                        await process.wait()
+                    await process.wait()
             if process.stdin is not None:
                 try:
                     await process.stdin.wait_closed()
                 except (OSError, RuntimeError):
                     pass
-        if self._directory is not None:
-            self._directory.cleanup()
-            self._directory = None
+            self._process = None
+        # Windows can briefly retain the child's cwd after exit. Only retry
+        # cleanup of that exact directory, never the process or tool operation.
+        for delay in (0.025, 0.05, 0.1, 0.2, None):
+            if self._directory is None:
+                break
+            try:
+                self._directory.cleanup()
+            except PermissionError as error:
+                if (delay is None or getattr(error, "winerror", None) != 32
+                        or error.filename != self._directory.name):
+                    raise
+                await asyncio.sleep(delay)
+            else:
+                self._directory = None
+                break
         if not self._events or self._events[-1].stage != "close":
             self._event("close", "completed")

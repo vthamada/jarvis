@@ -66,9 +66,11 @@ class NativeTransport:
         authorized=False,
         process_factory=None,
         expected_account_binding_sha256=None,
+        native_slot="primary",
     ):
         if (
             type(authorized) is not bool
+            or type(native_slot) is not str or native_slot not in ("primary", "agent")
             or (process_factory is not None and not callable(process_factory))
             or (
                 expected_account_binding_sha256 is not None
@@ -87,6 +89,7 @@ class NativeTransport:
         self._authorized, self._factory = authorized, process_factory
         self._expected_account_binding = expected_account_binding_sha256
         self._session_class = NativeSession
+        self._native_slot = native_slot
         self._initial = (
             self._executable,
             self._profile,
@@ -95,6 +98,7 @@ class NativeTransport:
             authorized,
             process_factory,
             self._session_class,
+            self._native_slot,
             expected_account_binding_sha256,
         )
         self._initial_identity = self._initial
@@ -107,6 +111,7 @@ class NativeTransport:
         if (
             self._initial is not self._initial_identity
             or type(self._authorized) is not bool
+            or type(self._native_slot) is not str
             or type(self._expected_account_binding) is not type(self._initial_identity[-1])
             or (
                 self._executable,
@@ -116,6 +121,7 @@ class NativeTransport:
                 self._authorized,
                 self._factory,
                 self._session_class,
+                self._native_slot,
                 self._expected_account_binding,
             )
             != self._initial
@@ -131,6 +137,7 @@ class NativeTransport:
             self._authorized,
             process_factory=self._factory,
             expected_account_binding_sha256=self._expected_account_binding,
+            **({"native_slot": "agent"} if self._native_slot == "agent" else {}),
         )
 
     @property

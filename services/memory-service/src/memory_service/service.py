@@ -831,8 +831,21 @@ class MemoryService:
 
         review_timestamp = self.now()
         review_identity = sha256(f"{candidate_id}|{review_timestamp}".encode()).hexdigest()[:16]
+        decision_id = f"memory-lifecycle-review://{review_identity}"
+        if previous_decisions and previous_decisions[0].decision.timestamp == review_timestamp:
+            # Both stores order ties by ID descending. Keep the original tick
+            # and first ID; concurrent writers must still contend on one key.
+            prior = previous_decisions[0].decision
+            suffix = prior.review_decision_id.removeprefix(decision_id)
+            if suffix and (len(suffix) != 9 or not suffix.startswith("-")
+                           or not suffix[1:].isascii() or not suffix[1:].isdigit()):
+                raise ValueError("invalid memory lifecycle review sequence")
+            sequence = int(suffix[1:] or "0") + 1
+            if sequence > 99_999_999:
+                raise ValueError("memory lifecycle review sequence exhausted")
+            decision_id += f"-{sequence:08d}"
         decision = MemoryLifecycleReviewDecisionContract(
-            review_decision_id=(f"memory-lifecycle-review://{review_identity}"),
+            review_decision_id=decision_id,
             candidate_id=candidate.candidate_id,
             maintenance_action=candidate.maintenance_action,
             decision_action=normalized_action,
@@ -848,7 +861,10 @@ class MemoryService:
             core_mutation_allowed=False,
         )
         self.repository.record_memory_lifecycle_review_decision(
-            StoredMemoryLifecycleReviewDecision(decision=decision)
+            StoredMemoryLifecycleReviewDecision(decision=decision),
+            expected_previous_id=(
+                previous_decisions[0].decision.review_decision_id if previous_decisions else None
+            ),
         )
         return decision
 

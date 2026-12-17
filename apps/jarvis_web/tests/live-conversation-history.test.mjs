@@ -17,6 +17,7 @@ class Element {
   get textContent() { return this._text + this.children.map((child) => child.textContent).join(""); }
   set innerHTML(_value) { assert.fail("HTML sink forbidden"); }
   append(...children) { this.children.push(...children); }
+  prepend(...children) { this.children.unshift(...children); }
   setAttribute(name, value) { this.attributes[name] = value; }
   addEventListener(name, action) { this.events.set(name, action); }
   removeEventListener(name, action) { if (this.events.get(name) === action) this.events.delete(name); }
@@ -37,6 +38,39 @@ function rig(values = [list()], options = {}) {
     onClear: () => cleared.push(true), ...options });
   return { nodes, panel, calls, opened, cleared, older };
 }
+
+test("titles appear as plain text without replacing rows, blocking hydration or losing local dates", async () => {
+  const titles = deferred();
+  const r = rig([list({ conversations: [row(), row(2)] })], { readPreviews: () => titles.promise });
+  try {
+    r.panel.setSession(session, { enabled: true }); await flush();
+    assert.equal(r.panel.getState().status, "ready");
+    assert.equal(r.opened.length, 1);
+    const button = r.nodes["live-history-list"].children[0].children[0];
+    titles.resolve({ [id()]: "Revisão do piloto <script>", [id(2)]: "secret\u202e", [id(3)]: "foreign row" });
+    await flush();
+    assert.equal(button, r.nodes["live-history-list"].children[0].children[0]);
+    assert.match(button.textContent, /Revisão do piloto <script>/);
+    assert.match(button.attributes["aria-label"], /Revisão do piloto <script> .*Horário local.*UTC/);
+    assert.doesNotMatch(r.nodes["live-history-list"].textContent, /foreign row|secret/);
+    r.panel.pageHide();
+    assert.equal(r.nodes["live-history-list"].textContent, "");
+  } finally { r.panel.dispose(); }
+});
+test("stale titles cannot land after session replacement even with same conversation id", async () => {
+  const titles = deferred(), requests = [];
+  const r = rig([list(), list()], { readPreviews: ({ signal }) => {
+    requests.push(signal); return requests.length === 1 ? titles.promise : { [id()]: "Novo" };
+  } });
+  try {
+    r.panel.setSession(session, { enabled: true }); await flush();
+    r.panel.setSession(other, { enabled: true }); await flush();
+    assert.equal(requests[0].aborted, true);
+    titles.resolve({ [id()]: "Antigo" }); await flush();
+    assert.match(r.nodes["live-history-list"].textContent, /Novo/);
+    assert.doesNotMatch(r.nodes["live-history-list"].textContent, /Antigo/);
+  } finally { r.panel.dispose(); }
+});
 
 test("disabled legacy mode and unpaired mode are inert, no model/storage/audio IO", async () => {
   const r = rig();
@@ -73,6 +107,47 @@ test("conversations created at the same time have distinct stable labels with se
     assert.notEqual(labels[0], labels[1]);
     for (const label of labels) assert.match(label, /2026-11-15 · 12:00:00 UTC/);
     assert.match(labels[0], /000001$/); assert.match(labels[1], /000002$/);
+  } finally { r.panel.dispose(); }
+});
+test("history shows a local calendar date and 24-hour clock, retaining UTC and the short reference", async () => {
+  const localMidnight = new Date(2026, 10, 15, 0, 5, 7);
+  const created_at = localMidnight.toISOString();
+  const r = rig([list({ conversations: [{ ...row(), created_at }] })]);
+  try {
+    r.panel.setSession(session, { enabled: true }); await flush();
+    const button = r.nodes["live-history-list"].children[0].children[0];
+    const [clock, meta] = button.children;
+    assert.equal(clock.className, "history-conv-title");
+    assert.equal(meta.className, "history-conv-meta");
+    const [utc, code] = meta.children;
+    assert.equal(utc.className, "history-utc");
+    assert.equal(code.className, "history-code");
+    assert.equal(clock.tagName, "time");
+    assert.equal(clock.attributes.datetime, created_at);
+    assert.match(clock.textContent, /^15 nov\.? 2026 · 00:05$/);
+    const stamp = created_at.slice(0, 10) + " · " + created_at.slice(11, 19) + " UTC";
+    assert.ok(utc.textContent.includes(stamp));
+    assert.ok(button.title.includes(stamp));
+    assert.ok(button.attributes["aria-label"].includes("Horário local"));
+    assert.ok(button.attributes["aria-label"].includes(clock.textContent));
+    assert.ok(button.attributes["aria-label"].includes(stamp));
+    assert.equal(code.textContent, "000001");
+    assert.ok(!button.attributes["aria-label"].includes(id()));
+    assert.deepEqual(r.calls.map(([action]) => action), ["list"]);
+  } finally { r.panel.dispose(); }
+});
+test("coincident minute and short code remain visually distinguishable without longer identifiers", async () => {
+  const r = rig([list({ conversations: [row(), row(0x1000001)] })]);
+  try {
+    r.panel.setSession(session, { enabled: true }); await flush();
+    const buttons = r.nodes["live-history-list"].children.map(entry => entry.children[0]);
+    const codes = buttons.map(button => button.children[1].children[1].textContent);
+    assert.notEqual(codes[0], codes[1]);
+    assert.notEqual(buttons[0].attributes["aria-label"], buttons[1].attributes["aria-label"]);
+    for (const button of buttons) {
+      assert.match(button.textContent, /000001$/);
+      assert.ok(!button.textContent.includes("1000001"));
+    }
   } finally { r.panel.dispose(); }
 });
 for (const selected of [id(), id(2), null]) test(`metadata-only refresh never hydrates or clears chat for selected=${selected}`, async () => {

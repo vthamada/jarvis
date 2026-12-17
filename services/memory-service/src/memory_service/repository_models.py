@@ -712,4 +712,3 @@ class MemoryCorpusSummary:
     operational_records: int
     archivable_records: int
     consolidating_records: int
-

@@ -24,6 +24,10 @@ class HistoryService(FakeService):
                                    "created_at": "2026-11-15T12:00:00Z"}],
                 "next_cursor": None}
 
+    def conversation_previews(self, identity, before=None):
+        self._call("history_previews", identity, before)
+        return {"schema_version": "jarvis-local-conversation-previews-v1", "previews": {}}
+
     def conversation_create(self, identity):
         self._call("history_create", identity)
         return self.selection()
@@ -53,6 +57,8 @@ def history(running):
 @pytest.mark.parametrize("method,path,body,code,name,arguments", [
     ("GET", "/api/conversations", None, 200, "history_list", (None,)),
     ("GET", "/api/conversations/page/7", None, 200, "history_list", ("7",)),
+    ("GET", "/api/conversations/previews", None, 200, "history_previews", (None,)),
+    ("GET", "/api/conversations/previews/page/7", None, 200, "history_previews", ("7",)),
     ("POST", "/api/conversations", {}, 201, "history_create", ()),
     ("POST", f"/api/conversations/{CONVERSATION}/select", {}, 200,
      "history_select", (CONVERSATION,)),
@@ -78,6 +84,7 @@ def test_history_routes_bind_only_server_identity(
 
 @pytest.mark.parametrize("method,path,body", [
     ("GET", "/api/conversations", None),
+    ("GET", "/api/conversations/previews", None),
     ("GET", f"/api/conversations/{CONVERSATION}/turns", None),
     ("POST", "/api/conversations", {}),
     ("POST", f"/api/conversations/{CONVERSATION}/select", {}),
@@ -103,6 +110,7 @@ def test_history_denials_never_call_service(history, method, path, body, attack)
 @pytest.mark.parametrize("path", [
     "/api/conversations?before=7", "/api/conversations/page/0", "/api/conversations/page/01",
     "/api/conversations/page/-1", "/api/conversations/page/1.5",
+    "/api/conversations/previews/page/0", "/api/conversations/previews/page/01",
     "/api/conversations/page/" + "9" * 21,
     f"/api/conversations/{CONVERSATION.upper()}/turns",
     f"/api/conversations/{CONVERSATION}/turns/before/0",

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createLiveChatView, sendsOnEnter } from "../live-chat-view.mjs";
+import { createLiveChatView, sendsOnEnter, sendsOnShortcut } from "../live-chat-view.mjs";
 
 class Element {
   constructor(tag = "div") { this.tagName = tag; this.children = []; this.dataset = {}; this.attributes = {};
@@ -14,6 +14,7 @@ class Element {
   removeChild(child) { this.children.splice(this.children.indexOf(child), 1); }
   replaceChildren(...children) { this._text = ""; this.children = children; }
   setAttribute(name, value) { this.attributes[name] = value; }
+  removeAttribute(name) { delete this.attributes[name]; }
   addEventListener(name, action) { this.handlers[name] = action; }
 }
 const session = "session://web-live/" + "b".repeat(32);
@@ -23,13 +24,59 @@ const result = (n = 1, changes = {}) => ({ query: `Pergunta ${n}`, response_text
   evidence_mode: "core_local", memory_record_ref: "mem-record-0123abcd", timestamp: "2026-11-01T12:00:00Z", ...changes });
 const state = (n = 1, changes = {}) => ({ status: "completed", sessionRef: session, ticket: ticket(n),
   result: result(n), errorCode: null, ...changes });
-function setup(options = {}) {
+function setup({ clipboard, ...options } = {}) {
   const nodes = new Map(["live-shell", "live-chat", "live-chat-messages", "live-chat-empty"].map((id) => [id, new Element()]));
-  const document = { getElementById: (id) => nodes.get(id), createElement: (tag) => new Element(tag) };
-  return { view: createLiveChatView({ document, ...options }), nodes,
+  nodes.get("live-chat").append(nodes.get("live-chat-messages"));
+  const document = { getElementById: (id) => nodes.get(id), createElement: (tag) => new Element(tag),
+    defaultView: { navigator: { clipboard } } };
+  return { view: createLiveChatView({ document, ...options }), nodes, document,
     messages: () => nodes.get("live-chat-messages").children,
     text: () => nodes.get("live-chat-messages").textContent };
 }
+test("only real waiting responses carry the activity phase; stop and recovery clear it", () => {
+  const { view, messages, text } = setup();
+  view.update(state(1)); view.stage("Outra");
+  const notify = status => view.update(state(2, { status, result:null }));
+  notify("submitting");
+  const draft = messages()[3];
+  assert.equal(draft.dataset.phase, "submitting");
+  notify("waiting"); notify("waiting");
+  assert.equal(messages()[3], draft);
+  assert.equal(draft.dataset.phase, "waiting");
+  assert.equal(draft.dataset.status, "pending");
+  notify("stopped");
+  assert.equal(draft.dataset.status, "stopped");
+  assert.doesNotMatch(text(), /em andamento|Preparando sua resposta/);
+  view.update(state(2)); view.update(state(2));
+  assert.equal(messages().length, 4);
+  assert.equal(messages()[3].dataset.phase, undefined);
+});
+test("follow only a visible transcript end, never force focus or skip the start of a long answer", () => {
+  for (const mode of ["bottom", "reading", "focus", "selection", "hidden", "board", "short"]) {
+    const { view:live, document, nodes, messages } = setup();
+    const log = nodes.get("live-chat-messages");
+    const shell = nodes.get("live-shell");
+    const scrolls = [];
+    document.defaultView = {
+      innerHeight:600, scrollBy:opts=>scrolls.push(opts), getSelection:()=>({isCollapsed:mode !== "selection"}),
+    };
+    document.hidden = mode === "hidden";
+    shell.dataset.view = mode === "board" ? "board" : "talk";
+    live.update(state(1));
+    live.stage("Outra"); live.update(state(2, {status:"submitting", result:null}));
+    log.contains = () => mode === "focus";
+    log.getBoundingClientRect = () => ({width:410, bottom:mode === "reading" ? 900 : 530});
+    document.createElement = tag => {
+      const el = new Element(tag);
+      el.focus = () => assert.fail("automatic scrolling must not steal focus");
+      el.getBoundingClientRect = () => ({ width:410, top:430, bottom:mode === "short" ? 565 : 1700 });
+      return el;
+    };
+    live.update(state(2)); live.update(state(2));
+    assert.equal(messages().length, 4);
+    assert.deepEqual(scrolls, mode === "bottom" ? [{top:344, behavior:"instant"}] : [], mode);
+  }
+});
 test("empty view does not invent messages or persist to browser storage", () => {
   const { view, messages, nodes } = setup(); view.update({ status: "ready", sessionRef: session, result: null });
   assert.equal(messages().length, 0); assert.equal(nodes.get("live-chat-empty").hidden, false);
@@ -51,6 +98,9 @@ test("validated projection only replaces visible prose, keeps recall and exact c
   const assistant = messages()[1];
   assert.match(assistant.children.find((x) => x.className === "chat-message-body").textContent, /Treze itens revisados/);
   assert.match(assistant.textContent, /cobalto/); assert.match(assistant.textContent, /13 reviewed items/);
+  const sources = assistant.children.find(x => x.tagName === "section");
+  assert.match(sources.textContent, /Fontes da resposta/);
+  assert.equal(sources.children.at(-1).textContent, "documentation\n13 reviewed items");
   assert.match(assistant.children.find((x) => x.tagName === "details").textContent, /Final integral 1/);
 });
 test("literal untrusted HTML/markdown never becomes executable markup", () => {
@@ -137,4 +187,133 @@ test("Enter sends, Shift+Enter/IME/modifiers do not submit accidentally", () => 
 });
 test("view-only module is inert for absent DOM rather than becoming a second transport", () => {
   const view = createLiveChatView({ document: {} }); view.stage("test"); view.update(state()); view.project(state(), {}); view.clear();
+});
+
+const copyBox = (message) => message.children.find(item => item.className === "chat-copy-controls");
+test("shortcuts do not repeat a submission or override another input handler", () => {
+  for (const guard of [{ repeat:true }, { defaultPrevented:true }, { keyCode:229 }, { isComposing:true }]) {
+    assert.equal(sendsOnEnter({ key:"Enter", ...guard }), false);
+    assert.equal(sendsOnShortcut({ key:"Enter", ctrlKey:true, ...guard }), false);
+  }
+});
+test("validated formatting preserves the time node, exact numbering, recall and clipboard source", async () => {
+  const copied = [], { view, messages } = setup({ clipboard:{ writeText:text=>copied.push(text) } });
+  const current = state(1, { result: result(1, { dialogue_status:"completed" }) });
+  const analysis = "## **Plano**\n\n3. `<link>`\n5. Texto\n\n```js\nconst x = 1;\n```";
+  view.update(current);
+  const reply = messages()[1], timestamp = reply.children[0].children[1];
+  view.project(current, { analysis, recall:"Lembrança", citations:[{sourceRef:"doc", quote:"Não copiar"}] });
+  assert.equal(reply.children[0].children[1], timestamp);
+  assert.equal(timestamp.attributes.datetime, current.result.timestamp);
+  const body = reply.children[1];
+  assert.deepEqual(body.children.map(node => node.tagName), ["h4","ol","pre"]);
+  assert.deepEqual(body.children[1].children.map(item => item.attributes.value), ["3","5"]);
+  assert.equal(body.children[1].children[0].textContent,"<link>");
+  await copyBox(reply).children[0].handlers.click({ isTrusted:true });
+  assert.deepEqual(copied, [analysis + "\n\nLembrança"]);
+});
+test("only a trusted click copies the readable analysis and recall, not source, ticket, metadata or query", async () => {
+  const writes = [];
+  const { view, messages } = setup({ clipboard: { writeText: value => writes.push(value) } });
+  const current = state(1, { result: result(1, { dialogue_status: "completed" }) });
+  view.update(current);
+  assert.equal(copyBox(messages()[0]), undefined);
+  assert.equal(copyBox(messages()[1]), undefined);
+  view.project(current, { analysis: "Olá!", recall: "Você disse safira.",
+    citations: [{ sourceRef: "x", quote: "hidden quote" }] });
+  const [button, status] = copyBox(messages()[1]).children;
+  assert.equal(button.type, "button");
+  assert.equal(status.attributes.role, "status");
+  await button.handlers.click({ isTrusted: false });
+  assert.deepEqual(writes, []);
+  await button.handlers.click({ isTrusted: true });
+  assert.deepEqual(writes, ["Olá!\n\nVocê disse safira."]);
+  assert.equal(status.textContent, "Copiado");
+  assert.equal(button.attributes["aria-disabled"], undefined);
+  view.clear();
+  await button.handlers.click({ isTrusted: true });
+  assert.equal(writes.length, 1);
+});
+test("blocked, incomplete and refused projections have no copy action", () => {
+  for (const change of [{ governance_decision: "block" }, { dialogue_tools_status: "partial" },
+    { conversation_status: "completed" }]) {
+    const { view, messages } = setup(), current = state(1, { result: result(1, change) });
+    view.update(current); view.project(current, null);
+    assert.equal(copyBox(messages()[1]), undefined);
+  }
+});
+test("clipboard unavailable or refused shows manual fallback without exposing exceptions", async () => {
+  for (const clipboard of [undefined, { writeText: async () => { throw Error("private"); } }]) {
+    const { view, messages } = setup({ clipboard });
+    view.update(state());
+    const [button, status] = copyBox(messages()[1]).children;
+    await button.handlers.click({ isTrusted: true });
+    assert.match(status.textContent, /manualmente/);
+    assert.doesNotMatch(status.textContent, /private/);
+  }
+});
+test("jump targets the latest loaded assistant message without changing history or hijacking focus", () => {
+  const { view, messages, nodes } = setup();
+  const jump = nodes.get("live-chat").children[0];
+  view.update(state(1)); view.update(state(2)); assert.equal(jump.hidden, true);
+  view.update(state(3)); assert.equal(jump.hidden, false);
+  const latest = messages()[5], actions = [];
+  latest.focus = () => actions.push("focus");
+  latest.scrollIntoView = () => actions.push("scroll");
+  view.update(state(3)); assert.deepEqual(actions, []);
+  jump.handlers.click(); assert.deepEqual(actions, ["focus", "scroll"]);
+  assert.equal(messages().length, 6);
+  view.clear(); assert.equal(jump.hidden, true);
+});
+
+test("only admitted full prose formats fenced code as inert text and copies the exact original", async () => {
+  const writes = [], { view, messages } = setup({ clipboard: { writeText: text => writes.push(text) } });
+  const analysis = 'Exemplo:\r\n```html\r\n<a href="test">olá</a>\r\n```\r\nDepois:\r\n```\r\n  texto\r\n```';
+  const current = state(1, { result: result(1, { dialogue_status: "completed", query: analysis }) });
+  view.update(current);
+  const [user, assistant] = messages(), body = assistant.children[1];
+  const details = assistant.children.find(item => item.tagName === "details");
+  details.open = true;
+  view.project(current, { analysis, recall: "Lembrança literal." });
+  assert.equal(user.children[1].textContent, analysis);
+  assert.equal(user.children[1].children.length, 0);
+  assert.equal(messages()[1].children[1], body);
+  assert.equal(details.open, true);
+  assert.equal(details.children.at(-1).textContent, current.result.response_text);
+  const blocks = body.children.filter(item => item.tagName === "pre");
+  assert.equal(blocks.length, 2);
+  assert.equal(blocks[0].children[0].tagName, "code");
+  assert.equal(blocks[0].children[0].textContent, '<a href="test">olá</a>');
+  assert.equal(blocks[0].children[0].children.length, 0);
+  assert.equal(blocks[1].textContent, "  texto");
+  assert.match(body.textContent, /Exemplo:[\s\S]*Depois:/);
+  await copyBox(assistant).children[0].handlers.click({ isTrusted: true });
+  assert.deepEqual(writes, [analysis + "\n\nLembrança literal."]);
+});
+test("partial, unprojected and ambiguous fences stay wholly literal, including earlier valid blocks", () => {
+  const valid = "```js\nx\n```";
+  for (const suffix of ["\n```unfinished", "\n```html bad\nx\n```", "\n````\nx\n````",
+    "\n```\n```", "\n  ```js\nx\n  ```", "\n```js\n```sh\ny\n```\n```"]) {
+    const { view, messages } = setup();
+    view.update(state());
+    view.project(state(), { analysis: valid + suffix });
+    assert.equal(messages()[1].children[1].textContent, valid + suffix);
+    assert.equal(messages()[1].children[1].children.length, 0);
+  }
+  const { view, messages } = setup();
+  view.update(state(1, { result: result(1, { response_text: valid }) }));
+  assert.equal(messages()[1].children[1].children.length, 0);
+  const partial = state(2, { result: result(2, { dialogue_tools_status: "partial" }) });
+  view.update(partial); view.project(partial, { analysis: valid, partial: true });
+  assert.equal(messages()[3].children[1].textContent, valid);
+  assert.equal(messages()[3].children[1].children.length, 0);
+  assert.equal(copyBox(messages()[3]), undefined);
+});
+test("archived projections format independently of the live ticket and never change the transcript", () => {
+  const { view, messages } = setup();
+  const projection = Object.freeze({ analysis: "```python\nprint(42)\n```" });
+  view.hydrate([{ request_ref: ticket(1), result: result(1), projection }], session);
+  assert.equal(messages()[1].children[1].children[0].tagName, "pre");
+  assert.equal(messages()[1].children[1].children[0].textContent, "print(42)");
+  assert.equal(projection.analysis, "```python\nprint(42)\n```");
 });

@@ -10,9 +10,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import sqlite3
+from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from math import isfinite
+from pathlib import Path
 
 from .store import (
     CODE_FIXTURE_TASKS,
@@ -132,8 +135,9 @@ class DurableCoreJobStore(SqliteJobStore):
             "core_session_id", "deadline", "binding_sha256", "created_at",
         )})
 
-    def _record(self, db, job_id, actor_ref, session_ref):
-        row = self._row(db, job_id, actor_ref, session_ref)
+    @classmethod
+    def _record(cls, db, job_id, actor_ref, session_ref):
+        row = cls._row(db, job_id, actor_ref, session_ref)
         data = db.execute(
             "SELECT * FROM durable_core_tasks WHERE job_id=?", (job_id,)
         ).fetchone()
@@ -141,7 +145,7 @@ class DurableCoreJobStore(SqliteJobStore):
             if data is None or row["task_ref"] != DURABLE_CORE_TASK:
                 raise JobStoreError("durable_task_unavailable")
             if (
-                row["fingerprint"] != self._spec_binding(row)
+                row["fingerprint"] != cls._spec_binding(row)
                 or row["fingerprint"] != data["binding_sha256"]
                 or data["actor_ref"] != actor_ref
                 or data["session_ref"] != session_ref
@@ -152,7 +156,7 @@ class DurableCoreJobStore(SqliteJobStore):
                     job_id, actor_ref, session_ref, data["input_sha256"]
                 )
                 or data["core_session_id"] != durable_session_id(actor_ref, session_ref)
-                or data["payload_sha256"] != self._payload_binding(data)
+                or data["payload_sha256"] != cls._payload_binding(data)
             ):
                 raise JobStoreError("durable_binding_mismatch")
             created = data["created_at"]
@@ -201,6 +205,25 @@ class DurableCoreJobStore(SqliteJobStore):
             raise
         except (ValueError, TypeError, OverflowError, OSError, KeyError):
             raise JobStoreError("invalid_durable_record") from None
+
+    @classmethod
+    def inspect_task(cls, path: Path, job_id: str, *, actor_ref: str, session_ref: str
+                     ) -> tuple[JobSnapshot, str]:
+        """One consistent ledger snapshot, without constructor DDL or private input export."""
+        if not isinstance(path, Path) or not path.is_absolute():
+            raise JobStoreError("durable_path_required")
+        try:
+            with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+                db.row_factory = sqlite3.Row
+                db.execute("PRAGMA query_only=ON")
+                db.execute("PRAGMA trusted_schema=OFF")
+                db.execute("BEGIN")
+                if db.execute("PRAGMA user_version").fetchone()[0] != 1:
+                    raise JobStoreError("unsupported_schema")
+                row, task = cls._record(db, job_id, actor_ref, session_ref)
+                return cls._snapshot(row), task.phase
+        except sqlite3.Error:
+            raise JobStoreError("storage_unavailable") from None
 
     def register_task(
         self, job_id: str, *, actor_ref: str, session_ref: str,

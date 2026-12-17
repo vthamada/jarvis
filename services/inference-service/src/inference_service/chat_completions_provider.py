@@ -17,8 +17,8 @@ from inference_service.local_chat_transport import (
 from inference_service.phase_timing import emit_phase
 from inference_service.tool_loop_format import (
     tool_loop_format_state,
-    tool_loop_grounded_recall,
     tool_loop_request_kinds,
+    tool_loop_request_profile,
     tool_loop_response_format,
 )
 from shared.model_inference import InferenceMessage, InferenceRequest, InferenceResult
@@ -209,6 +209,10 @@ class ChatCompletionsInferenceProvider:
 
     provider_id = _PROVIDER_ID
 
+    @property
+    def evidence_mode(self):
+        return self._evidence_mode
+
     def __init__(self, *, model: str, transport: ChatCompletionsTransport,
                  evidence_mode: str = "injected_transport",
                  clock: Callable[[], float] = monotonic,
@@ -373,13 +377,12 @@ class ChatCompletionsInferenceProvider:
                 try:
                     if len(bound.messages) != 1 or bound.messages[0].role != "user":
                         raise ValueError
-                    kinds = tool_loop_request_kinds(bound.messages[0].content)
-                    grounded = tool_loop_grounded_recall(bound.messages[0].content)
+                    kinds, grounded, empty = tool_loop_request_profile(bound.messages[0].content)
                     if grounded and not structured_tool_output:
                         raise ValueError
                     if structured_tool_output:
                         payload["response_format"] = tool_loop_response_format(
-                            kinds, grounded_recall=grounded,
+                            kinds, grounded_recall=grounded, empty_recall=empty,
                         )
                     if hermes_context:
                         from inference_service.hermes_context import replay_host_context

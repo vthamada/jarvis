@@ -319,6 +319,60 @@ class PlanningEngine:
             return None
         return value.replace("_", " ")
 
+    def readonly_envelope(self, context: PlanningContext, *,
+                          group_report: bool = False) -> DeliberativePlanContract:
+        """Carry policy to native consumers without prescribing a strategy or workflow."""
+        if (context.mission_id is not None or context.adapter_action_request is not None
+                or context.risk_markers or context.requires_clarification
+                or type(group_report) is not bool
+                or context.intent != ("analysis" if group_report else "general_assistance")):
+            raise ValueError("invalid_readonly_scope")
+        # No procedural memory steers this turn. USER recall is fetched separately
+        # from the bounded canonical projection, never used as authority.
+        memory = evaluate_memory_influence_policy(
+            decision_id=f"memory-influence-decision://readonly/{context.request_timestamp}",
+            signals=(), route=None, workflow_profile=None, domain=None,
+            generated_at=context.request_timestamp or "runtime",
+        )
+        goal = "Respond within the host-selected read-only scope."
+        capability = CapabilityDecision(
+            status="resolved", objective=goal, reason="No operation or delegate permitted.",
+            selected_mode="core_guidance_only", authorization_status="pre_authorized",
+            fallback_mode=None, tool_class=None, handoff_mode="none",
+            eligible_capabilities=["core_reasoning"], selected_capabilities=["core_reasoning"],
+        )
+        policy = self._request_identity_policy(
+            context, mission_goal=goal, recommended_task_type="produce_analysis_brief",
+            requires_human_validation=False, capability_decision=capability,
+            adaptive_intervention=AdaptiveIntervention(False, "not_applied", None, None,
+                                                       None, None, []),
+        )
+        plan = DeliberativePlanContract(
+            plan_summary=goal, goal=goal, steps=["Respond under the read-only policy."],
+            active_domains=context.active_domains or ["assistencia_pessoal_e_operacional"],
+            active_minds=context.active_minds, constraints=["No writes or delegation."],
+            risks=[], recommended_task_type="produce_analysis_brief",
+            requires_human_validation=False, rationale="Per-effect governance at dispatch.",
+            success_criteria=["Only verified evidence may support report claims."],
+            memory_influence_policy_decision=memory,
+            objective_status=context.objective_status,
+            capability_decision_status=capability.status,
+            capability_decision_selected_mode=capability.selected_mode,
+            capability_decision_selected_capabilities=capability.selected_capabilities,
+            capability_decision_eligible_capabilities=capability.eligible_capabilities,
+            capability_decision_authorization_status=capability.authorization_status,
+            capability_decision_handoff_mode=capability.handoff_mode,
+            request_identity_status=policy.status, request_active_mission=policy.active_mission,
+            request_executive_posture=policy.executive_posture,
+            request_authority_level=policy.authority_level,
+            request_risk_profile=policy.risk_profile,
+            request_reversibility_mode=policy.reversibility_mode,
+            request_confirmation_mode=policy.confirmation_mode,
+            request_identity_summary=policy.summary,
+            request_identity_policy_refs=policy.policy_refs,
+        )
+        return self._validate_plan_contract(plan, context=context)
+
     def build_task_plan(self, context: PlanningContext) -> DeliberativePlanContract:
         """Create a structured plan that is safe to pass into the operational layer."""
 

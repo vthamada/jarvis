@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 from dataclasses import asdict
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -161,6 +162,49 @@ def test_timeout_closes_process_and_prevents_retry() -> None:
             await client.start()
 
     asyncio.run(run())
+
+
+def _locked(path="fixture-cwd", code=32):
+    error = PermissionError(13, "locked", path)
+    error.winerror = code
+    return error
+
+
+def test_transient_cwd_lock_preserves_timeout_without_repeating_rpc(monkeypatch):
+    client = LocalFixtureMcpClient(binding())
+    client._ready = True
+    rpc = AsyncMock(side_effect=McpRejected("request_timeout"))
+    monkeypatch.setattr(client, "_rpc", rpc)
+    delay = AsyncMock()
+    monkeypatch.setattr(asyncio, "sleep", delay)
+    directory = client._directory = Mock()
+    directory.name = "fixture-cwd"
+    directory.cleanup.side_effect = [_locked(), _locked(), None]
+    with pytest.raises(McpRejected, match="request_timeout"):
+        asyncio.run(client.call(binding(), "read_fixture_status", {"record_id": "health"}))
+    rpc.assert_awaited_once()
+    assert delay.await_count == 2 and directory.cleanup.call_count == 3
+    assert client._directory is None
+    assert [(e.stage, e.status) for e in client.events] == [
+        ("call", "rejected"), ("close", "completed")
+    ]
+
+
+@pytest.mark.parametrize("error, attempts", [
+    (_locked(), 5), (_locked(code=5), 1), (_locked("fixture-cwd/child"), 1),
+])
+def test_cwd_cleanup_never_hides_persistent_or_other_errors(monkeypatch, error, attempts):
+    client = LocalFixtureMcpClient(binding())
+    directory = client._directory = Mock()
+    directory.name = "fixture-cwd"
+    directory.cleanup.side_effect = error
+    delay = AsyncMock()
+    monkeypatch.setattr(asyncio, "sleep", delay)
+    with pytest.raises(PermissionError) as raised:
+        asyncio.run(client.close())
+    assert raised.value is error
+    assert directory.cleanup.call_count == attempts and delay.await_count == attempts - 1
+    assert not client.events and client._directory is directory
 
 
 def test_cancel_during_call_closes_process() -> None:

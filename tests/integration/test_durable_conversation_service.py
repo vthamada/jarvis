@@ -1,5 +1,7 @@
 """Restart a real canonical Core/store, never replay tickets or invoke a model."""
 
+from unittest.mock import Mock
+
 import pytest
 from test_local_dialogue_tools_web import FOLLOW, GREETING, QUERY, configured
 
@@ -31,6 +33,30 @@ def ask(service, owner, query):
     value = service.get_result(owner, ticket)
     assert value["status"] == "completed", value
     return ticket, value["result"]
+
+
+def test_ticket_poll_checks_fresh_workspace_once_and_fences_switch(tmp_path, monkeypatch):
+    service, _, peer = open_service(tmp_path)
+    owner = identity("a")
+    try:
+        workspace = service._workspace
+        assert workspace.selected_identity() is None
+        ticket, result = ask(service, owner, GREETING)
+        validate = Mock(wraps=workspace.validate)
+        monkeypatch.setattr(workspace, "validate", validate)
+        assert service.get_result(owner, ticket)["result"] == result
+        validate.assert_called_once_with()
+        service.conversation_create(owner)
+        validate.reset_mock()
+        with pytest.raises(LocalWebRejected, match="analysis_ticket_refused"):
+            service.get_result(owner, ticket)
+        validate.assert_called_once_with()
+        validate.side_effect = ValueError
+        with pytest.raises(LocalWebRejected, match="conversation_history_unavailable"):
+            service.get_result(owner, ticket)
+        assert len(peer.payloads) == 1
+    finally:
+        service.close()
 
 
 def test_restart_preserves_tools_memory_and_archives_without_replaying(tmp_path):
@@ -107,6 +133,28 @@ def test_history_disabled_does_not_reopen_an_arbitrary_store(tmp_path):
         with pytest.raises(LocalWebRejected, match="conversation_history_disabled"):
             service.conversation_list(identity("a"))
         assert not service.runtime_dir.exists()
+    finally:
+        service.close()
+
+
+def test_bound_personal_ticket_does_not_rescan_per_affinity_field(tmp_path, monkeypatch):
+    service, _, _ = open_service(tmp_path)
+    owner = identity("a")
+    try:
+        current = service.conversation_create(owner)["conversation_id"]
+        workspace = service._workspace
+        validate = workspace.validate
+        checks = []
+
+        def counted():
+            checks.append(True)
+            return validate()
+
+        monkeypatch.setattr(workspace, "validate", counted)
+        issued = service.issue_bound_ticket(owner, "dialogue", expected_conversation_id=current,
+                                            consent=True)
+        assert 1 <= len(checks) <= 4
+        assert service._tickets[issued["ticket"]].canonical_identity == workspace.identity(current)
     finally:
         service.close()
 

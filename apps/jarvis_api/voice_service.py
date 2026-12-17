@@ -12,6 +12,7 @@ from threading import Event, RLock, Thread
 from uuid import uuid4
 
 from .contracts import (
+    ADAPTIVE_DIALOGUE_SCHEMA,
     CONVERSATION_SCHEMA,
     DIALOGUE_SCHEMA,
     DIALOGUE_TOOLS_SCHEMA,
@@ -220,10 +221,12 @@ class LocalVoiceService:
                     or result.get("evidence_mode") != "core_local"
                     or result.get("authority") != "none"):
                 _reject("voice_ticket_refused")
-            if envelope.get("schema_version") in {DIALOGUE_SCHEMA, DIALOGUE_TOOLS_SCHEMA}:
+            schema = envelope.get("schema_version")
+            if schema in {DIALOGUE_SCHEMA, DIALOGUE_TOOLS_SCHEMA, ADAPTIVE_DIALOGUE_SCHEMA}:
                 narration = (dialogue_narration(result)
-                             if envelope["schema_version"] == DIALOGUE_SCHEMA
-                             else dialogue_tools_narration(result))
+                             if schema == DIALOGUE_SCHEMA else dialogue_tools_narration(
+                                 result, adaptive=schema == ADAPTIVE_DIALOGUE_SCHEMA,
+                             ))
                 if narration is None:
                     _reject("voice_ticket_refused")
                 text = _text(narration, 6000)

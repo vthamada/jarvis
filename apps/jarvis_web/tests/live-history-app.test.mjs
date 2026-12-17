@@ -64,12 +64,13 @@ class Element {
   focus() { globalThis.document.activeElement = this; }
 }
 const projectionIds = ["live-conversation-origin", "live-conversation-analysis", "live-conversation-recall", "live-conversation-citations"];
-async function withApp(responses, callback, digest = (...args) => webcrypto.subtle.digest(...args), source = appSource) {
+async function withApp(responses, callback, digest = (...args) => webcrypto.subtle.digest(...args), source = appSource, adaptive = false) {
   const keys = ["document", "window", "fetch", "crypto", "localStorage", "sessionStorage", "Audio", "AudioContext", "navigator"];
   const saved = new Map(keys.map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   const elements = new Map(ids.map((id) => [id, new Element(id)]));
   const node = (id) => { assert.ok(elements.has(id), `missing actual HTML ID ${id}`); return elements.get(id); };
   node("live-shell").dataset.historyEnabled = "true";
+  node("live-shell").dataset.adaptiveDialogue = String(adaptive);
   const page = new Element("window"), calls = [], hashes = [], pendingHashes = [];
   let forbiddenCalls = 0;
   const forbidden = () => { forbiddenCalls++; assert.fail("storage/audio/microphone/unscripted IO forbidden"); };
@@ -141,6 +142,99 @@ const liveEnvelope = (status, row = saved(9, "LIVE_KEEP")) => ({
   result: status === "completed" ? row.result : null,
 });
 
+function adaptiveRow(number, partial = true) {
+  const row = saved(number, partial ? "Partial: lacuna na verificação das fontes. Apenas trechos confirmados." :
+    "Conferi os números.", "report_analysis");
+  row.schema_version = "jarvis-local-dialogue-tools-v2";
+  row.result.intent = "general_assistance";
+  if (partial) Object.assign(row.result, {
+    dialogue_tools_status: "partial", dialogue_tools_error_code: "report_gap", dialogue_tools_recall_characters: 0,
+    response_text: row.result.response_text.split("\nConversation recall:")[0],
+  });
+  return row;
+}
+
+function assertGap(node) {
+  const article = node("live-chat-messages").children[1];
+  assert.equal(article.dataset.status, "partial");
+  assert.match(article.children[0].textContent, /parcial/i);
+  assert.equal(article.children[1].textContent, "Não consegui concluir a análise. Estes são os trechos que pude confirmar:");
+  const quote = article.children.find(item => item.tagName === "BLOCKQUOTE");
+  assert.match(quote.textContent, /documentation/);
+  assert.match(quote.textContent, /Treze itens atuais/);
+  assert.ok(article.children.find(item => item.tagName === "DETAILS").textContent.includes("Partial"));
+}
+test("adaptive history shows admitted excerpts before details, alongside completed answers; no speech or replay", async () => {
+  await withApp(initialHistory([adaptiveRow(1), adaptiveRow(2, false)]), async ({ node, finishHashes, calls }) => {
+    await finishHashes(); await settle();
+    assertGap(node); assert.equal(chatBodies(node).at(-1), "Conferi os números.");
+    assert.equal(node("live-ticket").textContent, "");
+    assert.ok(calls.every(item => item.method === "GET"));
+  });
+});
+test("two verified excerpts survive a rejected synthesis without implying an unread source", async () => {
+  const row = adaptiveRow(1);
+  row.result.dialogue_tools_observation_count = 2;
+  row.result.response_text += '\nSelected report: "observability"\nObserved quote: ' + literal("p95: 170 ms.");
+  await withApp(initialHistory([row]), async ({ node, finishHashes, calls }) => {
+    await finishHashes(); await settle();
+    assertGap(node);
+    const article = node("live-chat-messages").children[1];
+    const visible = article.children.slice(2).filter(item => item.tagName !== "DETAILS");
+    assert.deepEqual(visible.map(item => [item.tagName, item.textContent]), [
+      ["BLOCKQUOTE", "documentation\nTreze itens atuais."],
+      ["BLOCKQUOTE", "observability\np95: 170 ms."],
+    ]);
+    assert.doesNotMatch(article.textContent, /Conversation recall:|Unsupported conclusion|999 invented items/);
+    assert.ok(article.children.find(item => item.tagName === "DETAILS").textContent.includes(row.result.response_text));
+    assert.ok(calls.every(item => item.method === "GET"));
+  });
+});
+test("history retains the canonical fallback but never projects unmatched partial citations", async () => {
+  const row = adaptiveRow(1);
+  row.result.dialogue_tools_observation_count = 2;
+  await withApp(initialHistory([row]), async ({ node, finishHashes }) => {
+    await finishHashes(); await settle();
+    const article = node("live-chat-messages").children[1];
+    assert.equal(article.dataset.status, "partial");
+    assert.equal(article.children.some(item => item.tagName === "BLOCKQUOTE"), false);
+    assert.match(article.children[1].textContent, /parcial/i);
+    assert.ok(article.children.find(item => item.tagName === "DETAILS").textContent.includes(row.result.response_text));
+  });
+});
+test("all authorized reports is exclusive, explicit and cleared after one question", async () => {
+  const row = adaptiveRow(9);
+  await withApp([...initialHistory([]), response(liveEnvelope("issued", row), 201), response(liveEnvelope("running", row), 202),
+    response(liveEnvelope("completed", row)), response(listing())], async ({ node, finishHashes, calls }) => {
+    await finishHashes(); await waitFor(() => !node("live-send").disabled);
+    const choice = node("live-all-reports-consent");
+    assert.equal(node("live-all-reports-option").hidden, false);
+    assert.equal(choice.disabled, false); assert.equal(choice.checked, false);
+    node("live-query").value = row.result.query; node("live-dialogue-consent").checked = true;
+    choice.checked = true; await choice.dispatch("change");
+    assert.equal(node("live-dialogue-consent").checked, false);
+    await node("live-form").dispatch("submit"); await finishHashes(); await settle();
+    assertGap(node); assert.equal(choice.checked, false);
+    const sent = calls.filter(item => item.method === "POST").map(item => JSON.parse(item.body));
+    assert.equal(sent.length, 2);
+    assert.ok(sent.every(item => item.consent === true && item.coverage === "all_authorized"));
+  }, undefined, appSource, true);
+});
+test("partial live result remains distinct from transport completion and keeps exact native final", async () => {
+  const row = adaptiveRow(9);
+  await withApp([...initialHistory([]), response(liveEnvelope("issued", row), 201), response(liveEnvelope("running", row), 202),
+    response(liveEnvelope("completed", row)), response(listing())], async ({ node, finishHashes, calls }) => {
+    await finishHashes(); await waitFor(() => !node("live-send").disabled);
+    node("live-query").value = row.result.query; node("live-dialogue-consent").checked = true;
+    await node("live-form").dispatch("submit"); await finishHashes(); await settle();
+    assertGap(node);
+    for (const id of ["live-title", "live-notice", "live-context-memory", "live-metadata"])
+      assert.match(node(id).textContent, /parcial/i, id);
+    assert.equal(node("live-final").textContent, row.result.response_text);
+    assert.deepEqual(calls.filter(item => item.method === "POST").map(item => item.url), ["/api/dialogue-tickets", "/api/dialogue"]);
+  });
+});
+
 test("opt-in boot lists and hydrates canonical archive naturally without POST, active ticket, storage or voice", async () => {
   const row = saved(1, "Resposta com fonte preservada", "report_analysis");
   await withApp(initialHistory([row]), async ({ node, calls, finishHashes }) => {
@@ -152,6 +246,8 @@ test("opt-in boot lists and hydrates canonical archive naturally without POST, a
     assert.equal(node("live-recover").disabled, true); assert.equal(node("live-ticket").textContent, "");
     assert.equal(node("live-result").hidden, true); assert.equal(node("live-final").textContent, "");
     assert.equal(node("live-auto-speak").checked, false); assert.equal(node("live-dialogue-consent").checked, false);
+    assert.equal(node("live-all-reports-option").hidden, true);
+    assert.equal(node("live-all-reports-consent").disabled, true);
     const details = node("live-chat-messages").children[1].children.find((item) => item.tagName === "DETAILS");
     assert.equal(details.open, false); assert.ok(details.textContent.includes(row.result.response_text));
     assert.match(details.textContent, /documentation/);

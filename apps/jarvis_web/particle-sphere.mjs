@@ -34,6 +34,7 @@ export function createParticleSphere(canvas, {
   const shellEdges = connections(cloud.length, 13, [7, 18]);
   const motion = host.matchMedia?.("(prefers-reduced-motion: reduce)");
   let mode = "idle", enabled = true, disposed = false, frame = null, last = null, phase = 0, level = 0;
+  let angle = 0;
   function audioLevel() {
     // An analyser can disappear while a local audio source is being replaced.
     // Presentation must stay alive without inventing a voice amplitude.
@@ -58,7 +59,9 @@ export function createParticleSphere(canvas, {
     const thinking = mode === "thinking" && !staticFrame;
     const pulse = thinking ? 0.5 + 0.5 * Math.sin(t * 2.6) : 0;
     const deformation = 0.017 + level * 0.1 + pulse * 0.022;
-    const rotation = t * (thinking ? 0.22 : 0.075), cos = Math.cos(rotation), sin = Math.sin(rotation);
+    // Integrate speed instead of multiplying elapsed time on a mode change.
+    if (!staticFrame) angle += seconds * (thinking ? 0.22 : 0.075);
+    const rotation = staticFrame ? 0 : angle, cos = Math.cos(rotation), sin = Math.sin(rotation);
     const tint = mode === "error" ? "255,151,90" : mode === "thinking" ? "58,224,255" : "22,204,255";
     const color = (opacity, white = false) => `rgba(${white ? "219,253,255" : tint},${opacity})`;
     const glow = context.createRadialGradient(center, center, 0, center, center, radius * 1.42);

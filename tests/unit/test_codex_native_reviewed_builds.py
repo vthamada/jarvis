@@ -18,6 +18,9 @@ PREVIOUS_NATIVE = "925c7d0665ffa49b0dcf748e034a805a04da984164ac92301432073b47789
 NOVEMBER_5_NATIVE = "4c771af345a7f0c02aca6294008ee0f74078481020f6113641833005b5049305"
 CURRENT_NATIVE = "4b3286e35d7fe866c6b0eb3f07d7a4cdb5e96489576170dfd6b3a15aa1c67382"
 NOVEMBER_16_NATIVE = "094d4db493de22025712cc5963854e7654b7c97f4cee795e3e986270a0f4f6b4"
+DECEMBER_12_NATIVE = "c30054e1e11e6362f1f4f30ae50b0100cfc37fc5c5ff47a81ba541532fbbd8ef"
+DECEMBER_13_NATIVE = "1b282960b16ec4295ca060ea1dd3f7db6825f6d4c5f030c8e63fb78ab717c418"
+DECEMBER_16_NATIVE = "99abe8e68b162c0fea1b4ebd536bd71d15bfb573f5fd884bc1782c8b2cbc1a44"
 CATALOG = "3ec9eea4a4401a40887243c732dd70a5184a546d315d89ca8010206666c7afee"
 
 
@@ -26,6 +29,7 @@ def test_reviewed_native_builds_are_explicit_without_changing_legacy_or_catalog_
     assert MODULE.REVIEWED_CATALOG_SHA256 == CATALOG
     assert MODULE._REVIEWED_NATIVE_PATCH_SHA256 == {
         PREVIOUS_NATIVE, NOVEMBER_5_NATIVE, CURRENT_NATIVE, NOVEMBER_16_NATIVE,
+        DECEMBER_12_NATIVE, DECEMBER_13_NATIVE, DECEMBER_16_NATIVE,
     }
 
 
@@ -37,12 +41,21 @@ def test_reviewed_native_builds_are_explicit_without_changing_legacy_or_catalog_
         (NOVEMBER_5_NATIVE, True),
         (CURRENT_NATIVE, True),
         (NOVEMBER_16_NATIVE, True),
+        (DECEMBER_12_NATIVE, True),
+        (DECEMBER_13_NATIVE, True),
+        (DECEMBER_16_NATIVE, True),
+        (DECEMBER_16_NATIVE[:-1] + "5", False),
+        (DECEMBER_13_NATIVE[:-1] + "1", False),
+        (DECEMBER_12_NATIVE[:-1] + "0", False),
         (NOVEMBER_16_NATIVE[:-1] + "6", False),
         (CURRENT_NATIVE[:-1] + "6", False),
         ("0" * 64, False),
     ],
     ids=["legacy", "previous-native", "november-5-native", "reviewed-current",
-         "november-16-native", "modified-november-16-native",
+         "november-16-native", "december-12-native", "december-13-native",
+         "december-16-native", "modified-december-16-native",
+         "modified-december-13-native", "modified-december-12-native",
+         "modified-november-16-native",
          "modified-current", "unreviewed"],
 )
 def test_reviewed_build_admission_is_exact_before_any_process_or_credentials(

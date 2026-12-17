@@ -71,7 +71,7 @@ class DurableCoreJobRunner:
         except ValueError:
             raise JobStoreError("durable_input_text_refused") from None
         engine = self.core.synthesis_engine
-        if (self.core.model_tool_loop is not None
+        if (self.core.model_tool_loop is not None or self.core.model_dialogue is not None
                 or getattr(engine, "_generative_port", None) is not None
                 or getattr(engine, "_inference_port", None) is not None):
             raise JobStoreError("durable_native_only")
@@ -116,8 +116,8 @@ class DurableCoreJobRunner:
         return snapshot, task
 
     def run_once(self, job_id, *, actor_ref, session_ref, expected_version,
-                 authorized=False, lease_seconds=120):
-        if authorized is not True:
+                 authorized=False, lease_seconds=120, reconcile_only=False):
+        if authorized is not True or type(reconcile_only) is not bool:
             raise JobStoreError("durable_task_opt_in_required")
         for value in (job_id, actor_ref, session_ref):
             _ref(value)
@@ -165,6 +165,8 @@ class DurableCoreJobRunner:
             return report
         if before.status == "needs_decision":
             return report
+        if reconcile_only:
+            raise JobStoreError("dispatch_not_started")
         # These are trusted local checks, not grants to bypass native governance.
         self._native_admission(task)
         if self.core.memory_service.repository.fetch_runtime_request_claim(

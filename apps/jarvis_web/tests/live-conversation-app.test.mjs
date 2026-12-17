@@ -59,15 +59,17 @@ class Element {
   set innerHTML(_value) { assert.fail("HTML sink forbidden"); }
   setAttribute(name, value) { this.attributes.set(name, value); }
   addEventListener(name, callback) { const handlers = this.handlers.get(name) ?? []; handlers.push(callback); this.handlers.set(name, handlers); }
+  removeEventListener(name, callback) { this.handlers.set(name, (this.handlers.get(name) ?? []).filter(item => item !== callback)); }
   async dispatch(name, changes = {}) { await Promise.all((this.handlers.get(name) ?? []).map((fn) => fn({ target: this, preventDefault() {}, ...changes }))); }
   focus() { globalThis.document.activeElement = this; }
 }
 const projectionIds = ["live-conversation-origin", "live-conversation-analysis", "live-conversation-recall", "live-conversation-citations"];
-async function withApp(responses, callback, digest = (...args) => webcrypto.subtle.digest(...args)) {
+async function withApp(responses, callback, digest = (...args) => webcrypto.subtle.digest(...args), shell = {}) {
   const keys = ["document", "window", "fetch", "crypto", "localStorage", "sessionStorage", "Audio", "AudioContext", "navigator"];
   const saved = new Map(keys.map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   const elements = new Map(ids.map((id) => [id, new Element(id)]));
   const node = (id) => { assert.ok(elements.has(id), `missing actual HTML ID ${id}`); return elements.get(id); };
+  Object.assign(node("live-shell").dataset, shell);
   const page = new Element("window"), calls = [], hashes = [], pendingHashes = [];
   const forbidden = () => assert.fail("storage/audio/microphone IO forbidden");
   const values = {
@@ -75,7 +77,12 @@ async function withApp(responses, callback, digest = (...args) => webcrypto.subt
       querySelectorAll(selector) { assert.equal(selector, "[data-prompt]"); return []; } },
     window: { addEventListener: page.addEventListener.bind(page) },
     fetch: async (url, init) => {
-      assert.match(url, /^\/api\/(?:session|pair|tickets|analysis|generative-tickets|generative-analysis|conversation-tickets|conversation|dialogue-tickets|dialogue|disconnect|results\/web-request-[a-f0-9]{32})$/);
+      if (shell.agentProfilesEnabled === "true" && init.method === "GET" &&
+        /^\/api\/(?:agents|agent-context|groups\/group-[a-f0-9]{32}\/chat|conversations(?:\/conversation-[a-f0-9]{32}\/turns)?)$/.test(url)) {
+        calls.push({ url, ...init });
+        return response(shell.agentFixture[url]);
+      }
+      assert.match(url, /^\/api\/(?:session|pair|tickets|analysis|generative-tickets|generative-analysis|conversation-tickets|conversation|dialogue-tickets|dialogue|native-account|disconnect|results\/web-request-[a-f0-9]{32})$/);
       calls.push({ url, ...init }); const next = responses.shift(); assert.ok(next, `unexpected fetch ${url}`);
       if (typeof next === "function") return next(url, init); if (next instanceof Error) throw next; return next;
     },
@@ -87,13 +94,23 @@ async function withApp(responses, callback, digest = (...args) => webcrypto.subt
   };
   for (const [name, value] of Object.entries(values)) Object.defineProperty(globalThis, name, { configurable: true, value });
   try {
-    await import("data:text/javascript;base64," + Buffer.from(appSource + `\n// owned app instance ${++sequence}\n`).toString("base64"));
+    // Keep the module cache distinct from the history fixture in shared Node processes.
+    await import("data:text/javascript;base64," + Buffer.from(appSource + `\n// conversation app instance ${++sequence}\n`).toString("base64"));
     await settle();
     await callback({ node, calls, hashes,
       submit: async () => { node("live-query").value = query; node("live-conversation-consent").checked = true; await node("live-form").dispatch("submit"); },
       click: (id) => node(id).dispatch("click"),
       page: (name, persisted = false) => page.dispatch(name, { persisted }),
-      finishHashes: async () => { await Promise.allSettled(pendingHashes); await settle(); },
+      finishHashes: async () => {
+        // A history refresh can schedule a new projection after the first digest.
+        // Drain each batch, including work enqueued while the previous one settled.
+        for (let batch = 0; batch < 10; batch++) {
+          await settle();
+          if (!pendingHashes.length) return;
+          await Promise.allSettled(pendingHashes.splice(0));
+        }
+        assert.fail("projection digests did not settle");
+      },
     });
   } finally {
     await page.dispatch("pagehide");
@@ -141,6 +158,453 @@ const toolEnvelope = (status, value = toolDialogueFinal()) => ({ schema_version:
   status, ticket, error_code: null, result: status === "completed" ? value : null });
 const toolFlow = (value) => [response(session()), response(toolEnvelope("issued"), 201),
   response(toolEnvelope("running"), 202), response(toolEnvelope("completed", value))];
+
+const localProfile = { localDialogue: "true", adaptiveDialogue: "true" };
+const studioProfile = { ...localProfile, studioDialogue: "true" };
+const adaptiveEnvelope = (status, kind, mode = "live") => ({
+  ...toolEnvelope(status, toolDialogueFinal(kind, { intent: "general_assistance", dialogue_tools_evidence_mode: mode })),
+  schema_version: "jarvis-local-dialogue-tools-v2",
+});
+const originFields = ["live-context-model", "live-metadata", "live-conversation-origin"];
+
+function mixedHost({ unavailable = false } = {}) {
+  const id = "conversation-" + "4".repeat(32), agent = { agent_id: "agent-" + "7".repeat(32),
+    name: "Analista", role: "Revise documentos", status: "active", model_ref: "ollama-qwen" };
+  const models = [{ model_ref: "default", label: "Codex · ChatGPT remoto" }];
+  if (!unavailable) models.push({ model_ref: "ollama-qwen", label: "Qwen 4B · Ollama local" });
+  return { historyEnabled: "true", agentProfilesEnabled: "true", adaptiveDialogue: "true",
+    agentFixture: { "/api/agents": { schema_version: "jarvis-agent-profiles-v1", agents: [agent], groups: [], models },
+      "/api/conversations": { schema_version: "jarvis-local-conversation-list-v1", selected_conversation_id: id,
+        conversations: [{ conversation_id: id, created_at: "2026-11-15T12:00:00Z" }], next_cursor: null },
+      ["/api/conversations/" + id + "/turns"]: { schema_version: "jarvis-local-conversation-turns-v1", conversation_id: id, turns: [], next_cursor: null },
+      "/api/agent-context": { schema_version: "jarvis-agent-context-v1", conversation_id: id, agent } } };
+}
+function withStudio() {
+  const host = mixedHost(), roster = host.agentFixture["/api/agents"];
+  roster.agents[0].model_ref = "lmstudio";
+  roster.models.push({ model_ref: "lmstudio", label: "LM Studio local · acme/model-2" });
+  return host;
+}
+function reportHost() {
+  const host = withStudio();
+  host.adaptiveAgents = "true";
+  const roster = host.agentFixture["/api/agents"];
+  roster.destinations = roster.models.map(({ model_ref }, index) => ({ model_ref,
+    kind: ["codex_native", "ollama", "lmstudio"][index], state: "configured", remaining: 4, test_transport: true }));
+  return host;
+}
+for (const match of [true, false]) test("first personal ticket binds the new history only on exact readback: " + match, async () => {
+  const host = { ...reportHost(), ...studioProfile }, api = host.agentFixture;
+  const id = api["/api/agent-context"].conversation_id;
+  const list = api["/api/conversations"];
+  api["/api/conversations"] = { ...list, selected_conversation_id: null, conversations: [] };
+  api["/api/agent-context"].agent = null;
+  const completed = adaptiveEnvelope("completed", "dialogue");
+  api["/api/conversations/" + id + "/turns"].turns = [{request_ref: match ? ticket : ticket.replace(/a{32}/, "9".repeat(32)),
+    schema_version: completed.schema_version, result: completed.result}];
+  await withApp([response(session()), response(adaptiveEnvelope("issued", "dialogue"), 201),
+    response(adaptiveEnvelope("running", "dialogue"), 202), () => {
+      api["/api/conversations"] = list; return response(completed);
+    }], async ({node, calls, finishHashes}) => {
+    const option = node("live-all-reports-consent");
+    await waitFor(() => !option.disabled && !node("live-send").disabled);
+    node("live-query").value = query;
+    node("live-dialogue-consent").checked = true;
+    await node("live-form").dispatch("submit");
+    node("live-query").value = "Minha próxima pergunta";
+    await finishHashes();
+    assert.equal(calls.filter(call => call.url.endsWith("/turns")).length, 1);
+    assert.equal(option.disabled, !match);
+    assert.equal(option.checked, false);
+    assert.equal(node("live-query").value, "Minha próxima pergunta");
+    assert.equal(calls.filter(call => call.method === "POST").length, 2);
+    assert.ok(node("live-dialogue-help").textContent.includes("acme/model-2"));
+  }, undefined, host);
+});
+test("private agent reports require one explicit question and send only coverage on both posts", async () => {
+  const host = reportHost(), id = host.agentFixture["/api/agent-context"].conversation_id;
+  await withApp([response(session()), response(adaptiveEnvelope("issued", "report_analysis"), 201),
+    response(adaptiveEnvelope("running", "report_analysis"), 202), response(adaptiveEnvelope("completed", "report_analysis"))],
+  async ({ node, calls, finishHashes }) => {
+    const option = node("live-all-reports-consent");
+    await waitFor(() => !option.disabled && !node("live-send").disabled);
+    assert.equal(node("live-all-reports-option").hidden, false);
+    assert.equal(option.disabled, false); assert.equal(option.checked, false);
+    const label = node("live-all-reports-label").textContent;
+    assert.match(label, /LM Studio local · acme\/model-2.*relatórios.*Analista.*nesta pergunta/i);
+    assert.doesNotMatch(label, /Codex|Qwen/);
+    node("live-query").value = query;
+    await node("live-form").dispatch("submit");
+    assert.equal(calls.some(call => call.method === "POST"), false);
+    node("live-dialogue-consent").checked = true;
+    option.checked = true; await option.dispatch("change");
+    assert.equal(node("live-dialogue-consent").checked, false);
+    await node("live-form").dispatch("submit"); await finishHashes();
+    const posts = calls.filter(call => call.method === "POST");
+    const consent = { consent: true, coverage: "all_authorized" };
+    assert.deepEqual(posts.map(call => [call.url, JSON.parse(call.body)]),
+      [["/api/dialogue-tickets", consent], ["/api/dialogue", { ticket, query, ...consent }]]);
+    // Only ticket issuance carries the confirmed conversation; the second POST is bound by the ticket.
+    assert.equal(posts[0].headers["X-Jarvis-Conversation"], id);
+    assert.equal(posts[1].headers["X-Jarvis-Conversation"], undefined);
+    assert.equal(option.checked, false);
+    assert.equal(node("live-conversation-analysis").textContent, analysis);
+    node("live-query").value = "E agora?";
+    await node("live-form").dispatch("submit");
+    assert.equal(calls.filter(call => call.method === "POST").length, 2);
+  }, undefined, host);
+});
+test("private agent reports keep a partial answer distinct and never reuse consent for an edited question", async () => {
+  const partial = adaptiveEnvelope("completed", "report_analysis", "injected_transport");
+  const note = "Partial: lacuna na verificação das fontes. Apenas trechos confirmados.";
+  Object.assign(partial.result, { dialogue_tools_status: "partial", dialogue_tools_error_code: "report_gap",
+    dialogue_tools_recall_characters: 0, dialogue_tools_reply_characters: Array.from(note).length,
+    response_text: canonical().split("\nConversation recall:")[0].replace(literal(analysis), literal(note)) });
+  await withApp([response(session()), response(adaptiveEnvelope("issued", "report_analysis"), 201),
+    response(adaptiveEnvelope("running", "report_analysis"), 202), response(partial)], async ({ node, calls, finishHashes }) => {
+    const option = node("live-all-reports-consent");
+    await waitFor(() => !option.disabled);
+    node("live-query").value = "Pergunta anterior"; option.checked = true; await option.dispatch("change");
+    await node("live-briefing-review").dispatch("click");
+    assert.equal(option.checked, false);
+    option.checked = true; await option.dispatch("change");
+    node("live-voice-transcript").value = "Pergunta ditada";
+    await node("live-voice-apply").dispatch("click");
+    assert.equal(node("live-query").value, "Pergunta ditada");
+    assert.equal(option.checked, false);
+    option.checked = true; await option.dispatch("change");
+    node("live-query").value = query; await node("live-query").dispatch("input");
+    assert.equal(option.checked, false);
+    await node("live-form").dispatch("submit"); assert.ok(calls.every(call => call.method === "GET"));
+    option.checked = true; await option.dispatch("change");
+    await node("live-form").dispatch("submit"); await finishHashes();
+    assert.equal(node("live-title").textContent, "Resultado parcial");
+    assert.equal(node("live-final").textContent, partial.result.response_text);
+    assert.equal(node("live-chat-messages").children.at(-1).dataset.status, "partial");
+    assert.equal(node("live-auto-speak").checked, false); assert.equal(option.checked, false);
+    assert.equal(calls.filter(call => call.method === "POST").length, 2);
+  }, undefined, reportHost());
+});
+test("private agent reports reject disabled rollout, unresolved context and unconfigured destinations", async () => {
+  assert.match(markup, /id="live-shell"[^>]*data-adaptive-agents="false"/);
+  for (const modify of [
+    host => delete host.adaptiveAgents,
+    host => { host.adaptiveDialogue = "false"; },
+    host => { host.agentFixture["/api/agent-context"].agent.status = "paused"; },
+    host => { host.agentFixture["/api/agent-context"].conversation_id = "conversation-" + "2".repeat(32); },
+    host => { host.agentFixture["/api/agents"].destinations[2].state = "stopped"; },
+    host => { const roster = host.agentFixture["/api/agents"]; roster.destinations.pop(); roster.models.pop(); },
+  ]) {
+    const host = reportHost(); modify(host);
+    await withApp([response(session())], async ({ node, calls }) => {
+      await waitFor(() => calls.some(call => call.url === "/api/agents")); await settle();
+      const option = node("live-all-reports-consent");
+      assert.equal(node("live-all-reports-option").hidden, true);
+      assert.equal(option.disabled, true);
+      option.checked = true; option.disabled = false; node("live-query").value = query;
+      await node("live-form").dispatch("submit");
+      assert.ok(calls.every(call => call.method === "GET"));
+      assert.equal(option.checked, false);
+    }, undefined, host);
+  }
+});
+test("private agent reports wait for explicit host info but legacy dialogue still sends without coverage", async () => {
+  const host = reportHost(); delete host.agentFixture["/api/agents"].destinations;
+  await withApp([response(session()), response(adaptiveEnvelope("issued", "dialogue"), 201),
+    response(adaptiveEnvelope("running", "dialogue"), 202), response(adaptiveEnvelope("completed", "dialogue"))],
+  async ({ node, calls }) => {
+    await waitFor(() => !node("live-send").disabled && calls.some(call => call.url === "/api/agents"));
+    assert.match(node("live-dialogue-help").textContent, /Atualizar agentes/);
+    assert.equal(node("live-all-reports-option").hidden, true);
+    node("live-query").value = query; node("live-dialogue-consent").checked = true;
+    await node("live-form").dispatch("submit");
+    assert.deepEqual(calls.filter(call => call.method === "POST").map(call => JSON.parse(call.body)),
+      [{ consent: true }, { ticket, query, consent: true }]);
+  }, undefined, host);
+});
+test("private agent reports never transfer permission to a group or another restored agent", async () => {
+  const host = reportHost(), data = host.agentFixture, roster = data["/api/agents"];
+  const other = { ...roster.agents[0], name: "Revisora", agent_id: "agent-" + "e".repeat(32), model_ref: "default" };
+  roster.agents.push(other);
+  const group = { group_id: "group-" + "e".repeat(32), title: "Equipe", agent_ids: roster.agents.map(row => row.agent_id) };
+  roster.groups.push(group);
+  data["/api/groups/" + group.group_id + "/chat"] = { schema_version: "jarvis-group-chat-v1",
+    group, agents: roster.agents, messages: [], runs: [], next_cursor: null };
+  await withApp([response(session())], async ({ node, calls, click }) => {
+    const option = node("live-all-reports-consent");
+    await waitFor(() => !option.disabled);
+    option.checked = true; await option.dispatch("change");
+    await node("live-groups-list").children[0].children.at(-1).dispatch("click");
+    assert.equal(node("live-all-reports-option").hidden, true); assert.equal(option.checked, false);
+    await click("live-group-chat-close"); await waitFor(() => !option.disabled);
+    option.checked = true; await option.dispatch("change");
+    const conversation = "conversation-" + "2".repeat(32);
+    data["/api/conversations"].selected_conversation_id = conversation;
+    data["/api/conversations"].conversations[0].conversation_id = conversation;
+    data["/api/agent-context"] = { ...data["/api/agent-context"], agent: other, conversation_id: conversation };
+    data["/api/conversations/" + conversation + "/turns"] = { schema_version: "jarvis-local-conversation-turns-v1",
+      conversation_id: conversation, turns: [], next_cursor: null };
+    await click("live-history-refresh"); await waitFor(() => !option.disabled);
+    assert.match(node("live-all-reports-label").textContent, /Codex nativo.*Revisora/);
+    assert.equal(option.checked, false);
+    node("live-query").value = query; await node("live-form").dispatch("submit");
+    assert.ok(calls.every(call => call.method === "GET"));
+  }, undefined, host);
+});
+function codexHost() {
+  const host = reportHost(), roster = host.agentFixture["/api/agents"];
+  host.localDialogue = "true";
+  roster.models.push({ model_ref: "codex-agent", label: "Codex · ChatGPT remoto · perfil do agente" });
+  roster.destinations.push({ ...roster.destinations[0], model_ref: "codex-agent" });
+  roster.agents[0].model_ref = "codex-agent";
+  return host;
+}
+test("native account actions are opt-in, separate from creation, and use only the negotiated profile", async () => {
+  assert.match(markup, /id="live-shell"[^>]*data-native-accounts="false"/);
+  assert.match(markup, /id="live-agent-account"[^>]*hidden/);
+  assert.match(markup, /id="live-agent-account-check" type="button"/);
+  assert.match(markup, /id="live-agent-account-login" type="button"/);
+  assert.match(markup, /consulta.*externa.*não inicia.*login/i);
+  const host = codexHost(), challenge = "4".repeat(32);
+  host.nativeAccounts = "true";
+  host.agentFixture["/api/agents"].destinations.at(-1).test_transport = false;
+  await withApp([response(session()), response({ status: "login_required", challenge }), response({ status: "authenticated" })],
+  async ({ node, calls, click }) => {
+    await waitFor(() => !node("live-agent-model").disabled && calls.some(call => call.url === "/api/agents"));
+    const select = node("live-agent-model");
+    select.value = "codex-agent"; await select.dispatch("change");
+    assert.equal(node("live-agent-account").hidden, false);
+    assert.equal(calls.filter(row => row.method === "POST").length, 0);
+    await click("live-agent-account-check");
+    const consent = node("live-agent-account-consent");
+    assert.equal(consent.disabled, false); assert.equal(consent.checked, false);
+    consent.checked = true; await consent.dispatch("change"); await click("live-agent-account-login");
+    assert.deepEqual(calls.filter(row => row.method === "POST").map(row => [row.url, JSON.parse(row.body)]), [
+      ["/api/native-account", { action: "status", model_ref: "codex-agent", consent: true }],
+      ["/api/native-account", { action: "login", model_ref: "codex-agent", consent: true, challenge }],
+    ]);
+    assert.match(node("live-agent-account-status").textContent, /login confirmado/i);
+    assert.equal(node("live-dialogue-consent").checked, false);
+    assert.equal(node("live-all-reports-consent").checked, false);
+  }, undefined, host);
+});
+test("Codex profiles identify the private destination before consent and on the ticket despite a Qwen personal chat", async () => {
+  const host = codexHost();
+  await withApp([response(session()), response(adaptiveEnvelope("issued", "dialogue"), 201),
+    response(adaptiveEnvelope("running", "dialogue"), 202), response(adaptiveEnvelope("completed", "dialogue"))],
+  async ({ node, calls, finishHashes }) => {
+    await waitFor(() => calls.some(call => call.url === "/api/agents")); await settle();
+    for (const field of ["live-agent-target", "live-dialogue-label", "live-all-reports-label"]) {
+      assert.match(node(field).textContent, /Codex · ChatGPT remoto · perfil do agente/);
+      assert.doesNotMatch(node(field).textContent, /Qwen|perfil padrão|autenticado/);
+    }
+    assert.doesNotMatch(node("live-dialogue-help").textContent, /loopback|Qwen/);
+    assert.equal(node("live-dialogue-consent").checked, false);
+    node("live-query").value = query; node("live-dialogue-consent").checked = true;
+    await node("live-form").dispatch("submit"); await finishHashes();
+    const posts = calls.filter(call => call.method === "POST");
+    assert.equal(posts[0].headers["X-Jarvis-Conversation"], host.agentFixture["/api/agent-context"].conversation_id);
+    assert.deepEqual(posts.map(call => JSON.parse(call.body)), [{ consent: true }, { ticket, query, consent: true }]);
+    for (const field of originFields) assert.match(node(field).textContent, /Codex · ChatGPT remoto · perfil do agente/);
+  }, undefined, host);
+});
+test("Codex profiles keep unavailable private history readable with no switch to the default account or Qwen", async () => {
+  const host = codexHost(), roster = host.agentFixture["/api/agents"];
+  roster.models.pop(); roster.destinations.pop();
+  await withApp([response(session())], async ({ node, calls }) => {
+    await waitFor(() => calls.some(call => call.url === "/api/agents")); await settle();
+    assert.match(node("live-agent-target").textContent, /Analista.*indisponível/);
+    assert.equal(node("live-send").disabled, true);
+    assert.equal(node("live-all-reports-option").hidden, true);
+    node("live-query").value = query; node("live-dialogue-consent").checked = true;
+    await node("live-form").dispatch("submit"); assert.ok(calls.every(call => call.method === "GET"));
+  }, undefined, host);
+});
+test("LM Studio private ticket retains the actual local model label without disclosing a route in the request", async () => {
+  await withApp([response(session()), response(adaptiveEnvelope("issued", "dialogue"), 201),
+    response(adaptiveEnvelope("running", "dialogue"), 202), response(adaptiveEnvelope("completed", "dialogue"))],
+  async ({ node, calls, finishHashes }) => {
+    await waitFor(() => !node("live-send").disabled && calls.some(call => call.url === "/api/agents"));
+    for (const field of ["live-agent-target", "live-dialogue-label"])
+      assert.ok(node(field).textContent.includes("LM Studio local · acme/model-2"));
+    assert.match(node("live-dialogue-help").textContent, /loopback.*encaminhar/);
+    assert.equal(node("live-dialogue-consent").checked, false);
+    node("live-query").value = query;
+    await node("live-form").dispatch("submit"); assert.ok(calls.every(call => call.method === "GET"));
+    node("live-dialogue-consent").checked = true;
+    await node("live-form").dispatch("submit"); await finishHashes();
+    assert.deepEqual(calls.filter(call => call.method === "POST").map(call => [call.url, JSON.parse(call.body)]),
+      [["/api/dialogue-tickets", { consent: true }], ["/api/dialogue", { ticket, query, consent: true }]]);
+    for (const field of originFields) assert.ok(node(field).textContent.includes("LM Studio local · acme/model-2"));
+  }, undefined, withStudio());
+});
+test("a historical LM Studio agent cannot fall back to Qwen or the native account", async () => {
+  const host = withStudio();
+  host.agentFixture["/api/agents"].models.pop();
+  await withApp([response(session())], async ({ node, calls }) => {
+    await waitFor(() => calls.some(call => call.url === "/api/agents"));
+    await settle();
+    assert.match(node("live-dialogue-label").textContent, /indisponível/);
+    assert.match(node("live-agent-target").textContent, /Analista.*indisponível/);
+    assert.equal(node("live-send").disabled, true);
+    node("live-query").value = query; node("live-dialogue-consent").checked = true;
+    await node("live-form").dispatch("submit");
+    assert.ok(calls.every(call => call.method === "GET"));
+  }, undefined, host);
+});
+test("restored local agent on a remote primary host uses agent consent and never posts routing fields", async () => {
+  await withApp([response(session()), response(adaptiveEnvelope("issued", "dialogue"), 201),
+    response(adaptiveEnvelope("running", "dialogue"), 202), response(adaptiveEnvelope("completed", "dialogue"))],
+  async ({ node, calls, finishHashes }) => {
+    await waitFor(() => !node("live-send").disabled && calls.some(call => call.url === "/api/agents"));
+    assert.match(node("live-agent-target").textContent, /Analista.*Ollama local/);
+    assert.match(node("live-dialogue-label").textContent, /Qwen local/);
+    assert.doesNotMatch(node("live-dialogue-help").textContent, /Codex/);
+    assert.equal(node("live-conversation-consent").disabled, true);
+    assert.equal(node("live-dialogue-consent").checked, false);
+    node("live-query").value = query;
+    await node("live-form").dispatch("submit");
+    assert.ok(calls.every(call => call.method === "GET"));
+    node("live-dialogue-consent").checked = true;
+    await node("live-form").dispatch("submit"); await finishHashes();
+    assert.deepEqual(calls.filter(call => call.method === "POST").map(call => [call.url, JSON.parse(call.body)]),
+      [["/api/dialogue-tickets", { consent: true }], ["/api/dialogue", { ticket, query, consent: true }]]);
+    for (const field of originFields) assert.match(node(field).textContent, /Qwen local/);
+  }, undefined, mixedHost());
+});
+test("a confirmed ticket destination conflict preserves the agent and explains the profile without sending the query", async () => {
+  await withApp([response(session()), response({ error_code: "agent_destination_unavailable" }, 409)], async ({ node, calls }) => {
+    await waitFor(() => !node("live-send").disabled && calls.some(call => call.url === "/api/agents"));
+    node("live-query").value = query; node("live-dialogue-consent").checked = true;
+    await node("live-form").dispatch("submit");
+    assert.match(node("live-notice").textContent, /histórico.*perfil original.*novo agente/i);
+    assert.doesNotMatch(node("live-notice").textContent, /agent_destination|@|reenvi|tente/i);
+    assert.match(node("live-agent-target").textContent, /Analista/);
+    assert.equal(node("live-dialogue-consent").checked, false);
+    assert.deepEqual(calls.filter(call => call.method === "POST").map(call => [call.url, JSON.parse(call.body)]),
+      [["/api/dialogue-tickets", { consent: true }]]);
+  }, undefined, mixedHost());
+});
+test("missing agent model keeps the archive readable but even a synthetic submit cannot reroute", async () => {
+  await withApp([response(session())], async ({ node, calls }) => {
+    await waitFor(() => calls.some(call => call.url === "/api/agents"));
+    await settle();
+    assert.match(node("live-agent-target").textContent, /Analista.*indisponível/);
+    assert.equal(node("live-send").disabled, true);
+    node("live-query").value = query; node("live-dialogue-consent").checked = true;
+    await node("live-form").dispatch("submit");
+    assert.ok(calls.every(call => call.method === "GET"));
+  }, undefined, mixedHost({ unavailable: true }));
+});
+
+test("LM Studio personal consent requires both host flags and never authorizes a model implicitly", async () => {
+  assert.equal(markup.match(/data-studio-dialogue="false"/g)?.length, 1);
+  assert.match(markup, /id="live-shell"[^>]*data-studio-dialogue="false"/);
+  await withApp([response(session())], async ({ node, calls }) => {
+    assert.equal(node("live-dialogue-label").textContent, "Conversar com LM Studio local, somente nesta pergunta");
+    assert.match(node("live-all-reports-label").textContent, /^Autorizar o LM Studio local a consultar todos os relatórios do perfil nesta pergunta\./);
+    assert.match(node("live-dialogue-help").textContent, /loopback.*encaminhar.*somente leitura/);
+    assert.equal(node("live-dialogue-consent").checked, false);
+    assert.equal(node("live-all-reports-consent").checked, false);
+    assert.deepEqual(calls.map(item => item.url), ["/api/session"]);
+  }, undefined, studioProfile);
+  await withApp([response(session())], async ({ node }) => {
+    assert.doesNotMatch(node("live-dialogue-label").textContent, /LM Studio|Qwen/);
+    assert.doesNotMatch(node("live-dialogue-help").textContent, /loopback/);
+  }, undefined, { studioDialogue: "true" });
+});
+for (const [models, target, label] of [
+  [["lmstudio"], "lmstudio", "LM Studio local · acme/model-2"],
+  [["ollama-qwen", "lmstudio"], "ollama-qwen", "Qwen local"],
+  [["lmstudio", "codex-agent"], "codex-agent", "Codex · ChatGPT remoto · perfil do agente"],
+  [["ollama-qwen", "lmstudio", "codex-agent"], "ollama-qwen", "Qwen local"],
+]) test("personal LM Studio does not override the private destination: " + models.join(", "), async () => {
+  const host = { ...codexHost(), ...studioProfile }, roster = host.agentFixture["/api/agents"];
+  roster.models = roster.models.filter(row => models.includes(row.model_ref));
+  roster.destinations = roster.destinations.filter(row => models.includes(row.model_ref));
+  roster.agents[0].model_ref = target;
+  await withApp([response(session())], async ({ node, calls }) => {
+    await waitFor(() => !node("live-all-reports-consent").disabled && !node("live-send").disabled);
+    assert.deepEqual(node("live-agent-model").children.map(item => item.value).filter(Boolean), models);
+    assert.equal(node("live-dialogue-label").textContent, "Conversar com " + label + ", somente nesta pergunta");
+    assert.ok(node("live-all-reports-label").textContent.includes(label + " a consultar todos os relatórios do perfil de Analista"));
+    assert.equal(node("live-dialogue-help").textContent.includes("loopback"), target !== "codex-agent");
+    assert.equal(node("live-all-reports-consent").checked, false);
+    assert.ok(calls.every(call => call.method === "GET"));
+  }, undefined, host);
+});
+test("host opts into local dialogue presentation; no default consent or browser provider selection", async () => {
+  assert.equal(markup.match(/data-local-dialogue="false"/g)?.length, 1);
+  assert.match(markup, /id="live-shell"[^>]*data-local-dialogue="false"/);
+  assert.match(markup, /id="live-dialogue-label">Conversar com Codex nativo/);
+  await withApp([response(session())], async ({ node, calls }) => {
+    assert.match(node("live-dialogue-label").textContent, /Qwen local.*nesta pergunta/);
+    assert.match(node("live-all-reports-label").textContent, /Qwen local.*relatórios.*nesta pergunta/);
+    const help = node("live-dialogue-help").textContent;
+    assert.match(help, /loopback/);
+    assert.match(help, /histórico/);
+    assert.match(help, /encaminhar/);
+    assert.match(help, /somente leitura/);
+    assert.doesNotMatch(help, /Codex|localhost|127\.0|https?:|11434/);
+    assert.equal(node("live-dialogue-consent").checked, false);
+    assert.equal(node("live-all-reports-consent").checked, false);
+    assert.deepEqual(calls.map(item => item.url), ["/api/session"]);
+  }, undefined, localProfile);
+});
+
+for (const [kind, mode, shell, label] of [
+  ["dialogue", "live", localProfile, "Qwen local"],
+  ["report_analysis", "live", localProfile, "Qwen local"],
+  ["dialogue", "injected_transport", localProfile, "teste"],
+  ["dialogue", "live", studioProfile, "LM Studio local"],
+  ["report_analysis", "live", studioProfile, "LM Studio local"],
+  ["dialogue", "injected_transport", studioProfile, "teste"],
+  ["dialogue", "live", { adaptiveDialogue: "true" }, "Codex nativo"],
+]) test(`current ${kind} labels ${label} without changing the request protocol` + (shell === studioProfile ? " (Studio)" : ""), async () => {
+  const all = kind === "report_analysis";
+  await withApp([response(session()), response(adaptiveEnvelope("issued", kind, mode), 201),
+    response(adaptiveEnvelope("running", kind, mode), 202), response(adaptiveEnvelope("completed", kind, mode))],
+  async ({ node, calls, finishHashes }) => {
+    const choice = node(all ? "live-all-reports-consent" : "live-dialogue-consent");
+    node("live-query").value = query; choice.checked = true;
+    await node("live-form").dispatch("submit"); await finishHashes();
+    await waitFor(() => node("live-conversation-projection").hidden === false);
+    assert.equal(choice.checked, false);
+    const consent = { consent: true, ...(all ? { coverage: "all_authorized" } : {}) };
+    assert.deepEqual(calls.map(call => call.url),
+      ["/api/session", "/api/dialogue-tickets", "/api/dialogue", "/api/results/" + ticket]);
+    assert.deepEqual(JSON.parse(calls[1].body), consent);
+    assert.deepEqual(JSON.parse(calls[2].body), { ticket, query, ...consent });
+    for (const id of originFields) {
+      assert.ok(node(id).textContent.includes(label), id);
+      if (label !== "Codex nativo") assert.doesNotMatch(node(id).textContent, /Codex/);
+      if (label !== "Qwen local") assert.doesNotMatch(node(id).textContent, /Qwen/);
+      if (label !== "LM Studio local") assert.doesNotMatch(node(id).textContent, /LM Studio/);
+    }
+    assert.equal(node("live-conversation-analysis").textContent, analysis);
+  }, undefined, shell);
+});
+
+test("restored adaptive tickets cannot inherit the currently configured provider", async () => {
+  for (const shell of [localProfile, studioProfile, {}]) {
+    await withApp([response(session({ last_ticket: ticket })), response(adaptiveEnvelope("completed", "dialogue"))],
+      async ({ node, calls, finishHashes }) => {
+        await finishHashes();
+        await waitFor(() => node("live-conversation-projection").hidden === false);
+        for (const id of originFields) assert.doesNotMatch(node(id).textContent, /Codex|Qwen|LM Studio/);
+        assert.equal(node("live-conversation-analysis").textContent, analysis);
+        assert.ok(calls.every(call => call.method === "GET"));
+      }, undefined, shell);
+  }
+});
+
+test("separate report analysis still identifies its native transport on a local dialogue host", async () => {
+  await withApp(flow(final({ conversation_evidence_mode: "live" })), async ({ node, submit, finishHashes }) => {
+    await submit(); await finishHashes();
+    await waitFor(() => node("live-conversation-projection").hidden === false);
+    for (const id of originFields) assert.match(node(id).textContent, /Codex nativo/);
+  }, undefined, localProfile);
+});
 
 for (const kind of ["dialogue", "report_analysis"]) test(`boot restores ${kind} naturally with GET only and no audio/storage IO`, async () => {
   const value = toolDialogueFinal(kind);

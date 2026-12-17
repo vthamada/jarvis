@@ -1,5 +1,267 @@
 # Execution Backlog
 
+## 2026-12-16 · Alpha privada
+
+- P0 · [Ensaio de instalação](../operations/private-alpha.md) em Windows
+  limpo e Arch com modelo real, reinstalação, reversão, consentimento e
+  controle sem histórico; fechar gates e revisar direitos antes de distribuir.
+- P0 · Confirmar recuperação de memória Qwen após delegação em até 85 s;
+  medir tokens e tempo separadamente, sem aumentar prazo ou reduzir cobertura.
+- P1 · [WOLF](../operations/wolf-alpha-review.md): perfis locais revisados,
+  avisos de rotinas fora da memória e testes de recuperação de disco cheio.
+
+## 2026-12-16 · Fluidez · candidata isolada
+
+- [Grupo Qwen](../operations/supervised-mission.md): duas leituras exigidas,
+  uma proposta de síntese, citações verificadas ou lacuna. Medir p95 em
+  múltiplas máquinas, teste de memória e controle à parte.
+- [Beta privado](../operations/private-beta-readiness.md): ambiente de teste
+  por pessoa, ensaios fora da máquina do operador e com dados fictícios.
+  Instalação, atualização, remoção e recuperação ainda exigem evidência.
+  Não divulgar o servidor de desenvolvimento.
+
+## 2026-12-16 · Premium · evidência na devolução
+
+- [Fluxo opt-in](../operations/supervised-mission.md): fonte canônica junto
+  à resposta, autoria preservada e parecer separado. Critério de aceite:
+  números e unidades atribuídos aos relatórios, lacuna explícita, zero
+  novas leituras ao devolver, memória do autor e controle sem histórico.
+- Não promover na ausência de gate da própria candidata. Manter separados
+  os ensaios com modelos reais, modelos injetados e a revisão visual.
+
+## 2026-12-16 · Live na candidata União
+
+- [Operação](../operations/supervised-mission.md): prévia local por janela,
+  indicação por área e intervenção explícita; validar seleção física no
+  Windows e latência do ASR frio antes de tratar voz como controle primário.
+- P0: exigir prova por motor com leitura das duas fontes, revisão,
+  devolução íntegra e memória isolada. Não equiparar a admissão de CLI
+  ou êxito de transporte à qualidade da resposta. Sem promoção automática.
+
+## 2026-12-16 · Missão supervisionada · candidata União
+
+- [Recorte e critérios](../operations/supervised-mission.md): continuidade
+  contextual nos grupos, memória vinculada à resposta, recuperação por item
+  e intervenção humana em leitura simulada. Sem promoção de capacidades.
+- P0: comparar com modelo real, replay sem nova cobrança, inventário de lacunas
+  por fonte e cancelamento sob carga. Manter o despacho exclusivo do Core.
+- P1: memória aprovada por projeto com revisão e expiração, quadro de missões
+  com custos reais por provedor e desktop isolado supervisionado; só depois
+  avaliar pacotes de agentes e aprendizado de roteamento com reversão.
+
+## 2026-12-14 · Prisma — consolidação para revisão local
+
+- Incorporados modos por destino, @menções, avisos e melhorias responsivas sobre Pulse. Portes auxiliares: Node no gate, doctor compacto, inventário sem remoção e extração dos modelos de memória sem trocar o protocolo de escrita.
+- Verificações focadas: 1.965 testes Node; 197 testes Python aprovados e 6 de Postgres ignorados na bateria Web, grupos, memória e doctor. Resultado do standard registrado separadamente no laboratório. Pendem homologação com microfone físico, provedores reais e integração com o checkout de destino.
+
+## 2026-12-14 · UI Neon + Pulse — revisão local
+
+- Consolidar leitura, grupos, agentes e voz sem substituir o checkout em uso: candidata isolada disponível para revisão no laboratório local (NEON-PULSE.md).
+- Antes de promover: conferir com o autor as diferenças da sessão original do Antigravity, revisar o patch sobre a versão de destino e validar separadamente microfone físico e motor real. Reversão local: usar o lançamento Pulse anterior.
+
+### Pulse — validação local de interface (2026-12-13)
+
+- Sala coletiva: conferir destinatário, autoria, retomada e ausência de envio duplicado.
+- Conversa individual: conferir espera, interrupção, rolagem e seleção de texto.
+- Voz: conferir revisão do ditado sem envio e sem herdar autorização; manter o ensaio
+  com dispositivo físico separado da validação sintética.
+
+13/12 · jarvis-lumen em laboratório: histórico com hora local, proteção de
+rascunho, agente selecionado, leitura de código e memória. Teste com Core
+e transporte sintético. Pendem standard próprio e uso assistido com
+teclado/leitor de tela, sem promoção de provedores.
+
+13/12 · Laboratório jarvis-orbit: perfis compactos, consentimentos em fluxo,
+ações de leitura e controles no campo de mensagem. Web aprovada com modelo
+simulado; pendentes standard desta cópia, leitor de tela e voz física.
+Sem alterações no Core, no catálogo ou no acesso aos provedores.
+
+13/12 · Conversa/Painel em cópia isolada, com menu móvel, filtro local e
+controles do Core. Antes de integrar: conferir standard da própria cópia,
+uso prolongado, acessibilidade e fluxo de voz com hardware. Sem promover
+as assinaturas do laboratório para o chat diário.
+
+13/12 · Atualização do laboratório abaixo: ensaios individuais de Claude
+Sonnet 5 e Gemini 4 Neon via ACP concluídos com os mesmos quatro casos
+sintéticos do Codex. Seletor do chat limitado a agentes já habilitados.
+Restam o standard desta cópia, ensaios inéditos e uma decisão específica
+de integração por produto antes de habilitar qualquer destino adicional.
+
+Motores pessoais — [operação](../operations/agent-providers.md).
+Implementado no laboratório: inventário, seleção conservadora e comparativo
+sintético; protocolo ACP, Antigravity, Claude Code e revisão do Codex nativo.
+Pendências: gate standard desta cópia; testar assinatura e isolamento de
+cada CLI com autorização independente, sem créditos extras; só então avaliar
+uso interativo, cotas verificáveis e seleção por agente na interface.
+Não usar a diferença de uma amostra para classificar provedores.
+
+Etapas da sala — [operação](../operations/agent-providers.md). O limite de
+110 s do lote anterior não permitia voltar horas depois. Reutilizar a
+transação da sala e os recibos do Core preserva a mesma autoridade;
+o runner assist-only não permite inferência e outro agendador duplicaria
+estado. A opção atende avaliações independentes, não fluxos com efeitos.
+Faltam prova com provedores reais, gate desta versão e reconciliação de
+tentativas incertas. Não promover nem reexecutar automaticamente.
+
+Retomada da sala — [operação](../operations/agent-providers.md). A lista
+de interrupções antes só permitia consultar e encerrar. Com recibo de
+início por agente, a sala pode continuar um lote entre entregas sem
+reemitir o primeiro pedido. Reutilizar a fila e a transação do SQLite
+existente evita conciliar mais um armazenamento ou outro orquestrador.
+Aceite pendente: prova após queda com modelo real e destinos distintos,
+gate completo da cópia, tarefas longas e reconciliação por tipo de efeito.
+
+Fontes na sala — [operação](../operations/agent-providers.md).
+Com um destinatário, o usuário pode exigir todas as fontes do perfil.
+Conferir resultados completos, lacunas, indisponibilidade total, isolamento
+e recibos sem reexecução após reinício. Aceites ainda necessários:
+gate completo desta versão, cenário real sob orçamento e verificação de
+consentimento por destino antes de ampliar para outros tipos de mensagem.
+
+Grupos adaptativos — [operação](../operations/agent-providers.md). Antes,
+pedido aberto sem nomes dos relatórios não oferecia ferramentas no grupo.
+Agora, com a opção ligada e um destinatário, foram verificadas duas
+leituras, citações, revisão de texto, reinício e sala de controle. Na Web,
+o primeiro chat pessoal já permite consultar fontes na mensagem seguinte
+sem recarregar a página. Testes sintéticos; não confundir com qualidade do
+modelo. Próximos aceites: gate desta cópia, uso real sob orçamento, clareza
+das lacunas quando não há evidência e retomada sem repetir efeitos.
+
+Chat pessoal no LM Studio — [operação](../operations/agent-providers.md).
+Percurso HTTP sintético: saudação sem leitura, relatório com duas citações,
+lembrança, sessão de controle e saldo esgotado. Antes de promover: testar
+servidor e modelo autorizados com saída estruturada, reinício e cancelamento,
+e confirmar que a troca de destino não leva histórico a outra sessão.
+
+Catálogo LM Studio — [operação](../operations/agent-providers.md).
+Consulta opcional de instâncias no terminal, sem cadastrar provedores na
+Web. Verificar desistência, mudança de modelo, histórico segregado e
+leitura local sem credenciais. Antes de promover, validar a versão do
+servidor autorizada e a compatibilidade real com ferramentas e memória.
+
+Consulta de interrupções — [limites](../operations/agent-providers.md).
+Na cópia local, o filtro saiu da janela recente para uma página própria.
+Checar duas salas, várias páginas, autenticação, destinatários e desfecho
+após perder a confirmação. Falta validação em navegador real e standard
+desta cópia. Não confundir encerramento com retomar o trabalho.
+
+Recibos de envio inicial — [operação](../operations/agent-providers.md).
+Cobrir mensagem multiagente, chave com escopo errado, ACK perdido, reinício,
+cancelamento e mensagem idêntica em outra execução. Não confundir o ponteiro
+temporário da aba com persistência da execução. Consulta antiga: veja acima.
+
+Início assistido de equipes — [menu local](../operations/agent-providers.md).
+Cobrir desistência sem abrir o workspace, modo de prévia sem contato com
+perfis, destino e escopo alterados, orçamento compartilhado do Qwen, segundo
+vínculo e retomada no retorno à composição anterior. A prova sintética não
+habilita o uso de contas reais. Gate desta versão e validação dos servidores
+efetivos são passos separados. Não aproximar quota de plano de turnos do host.
+
+Conta nativa na Web — piloto isolado com confirmação descartável e cliente
+do host. Verificar login existente, troca de perfil, expiração, duas
+confirmações concorrentes e falha após abrir o navegador. Sem reenvio ou
+orçamento de inferência. Pendente validar sessão e disponibilidade reais;
+login não mede cota. O primeiro vínculo é operação separada na CLI.
+
+Segundo perfil Codex para agentes — verificar configuração e credenciais
+separadas, conta vinculada na inferência, orçamento, citações e histórico
+após reinício. Incluir grupo sem histórico com revisão explícita. Não enviar
+dados ao destino substituto. Antes de uso real, validar versão, login
+oficial e orçamento autorizados por perfil. Sem rotação de contas.
+
+Catálogo Web após mutação — cobrir criação confirmada, erro na leitura
+seguinte, resposta incerta e cliente legado. Confirmar seleção de perfil
+sem atualização manual e sem autorização herdada.
+
+Validade da sessão Web — comprovar bloqueio após expiração, mesmo sem GET,
+incluindo cancelamento entre agentes, recibo no reinício e isolamento da
+tela de atividade. Não equiparar o cancelamento cooperativo a desfazer
+efeitos já iniciados. [Escopo](../operations/web-agent-profiles.md).
+
+Piloto de [conversas privadas](../operations/adaptive-web.md) — validar
+sessão, consentimento por pergunta, identidade e escopo por destino, falta de
+fonte e reabertura sem reexecução. Os transportes de teste não demonstram
+qualidade dos modelos ou autenticação real. Manter a opção nova desligada
+até validar a candidata, incluindo custos compartilhados por perfil.
+
+Primeira configuração de conversa nativa — [opções de escopo](../operations/agent-providers.md).
+Ensaio local com contas e arquivos fictícios. Verificar privacidade do
+diretório e autorização própria antes de testar com login e serviço reais.
+Sem migração de perfis existentes ou autorização obtida pelo navegador.
+
+Chat em grupo — [antes da inferência](../operations/agent-providers.md).
+O teste injeta uma troca interna de contexto; não demonstra acesso pela rede.
+Validar também o esgotamento após consultar a lista de modelos e antes de
+pedir a revisão. O erro de transporte não autoriza uma nova tentativa.
+
+Resposta ao colega — [correção de escopo](../operations/agent-providers.md).
+O ensaio de painéis web e Core usa DOM de teste e modelo programado.
+Ainda falta comprovar a qualidade da resposta final e as omissões de contexto
+com motor real. Controle: análise comum com fonte continua exigindo leitura.
+
+Painel de destinos — [estado local do perfil](../operations/agent-providers.md):
+contrato negociado na consulta de agentes. Não oferece login nem troca de
+usuário. Pendentes: confirmação de conta no cliente oficial com autorização
+e avaliação de usabilidade no navegador em largura estreita.
+
+Devolução única — [piloto no grupo](../operations/agent-providers.md):
+sem redespacho após perda de confirmação ou mudança da chave; revisor não
+concede poder sobre o provedor do autor. Validar a utilidade da resposta
+final e a fidelidade à revisão com modelos autorizados, separadamente dos
+testes de transporte. Não habilita equipe em loop nem conta adicional.
+
+LM Studio — [piloto local por agente](../operations/agent-providers.md):
+isolamento de orçamento, relatórios, histórico e destino na reabertura.
+Antes de promover, confirmar em servidor autorizado a compatibilidade do
+modelo com saída estruturada, a seleção de fontes, memória com controle,
+cancelamento e recibo após interrupção. Não habilitar nem instalar por padrão.
+
+V6.2 isolada — [primeiro vínculo e revisão](../operations/agent-providers.md):
+manter separada a confirmação de conta e o orçamento de inferência. Avaliar
+privacidade do diretório real no Windows antes de um login aprovado. Testar
+o mesmo fluxo com conta e serviço local autorizados, reabertura, sessão
+expirada e controle de outro usuário. Sem habilitar o seletor por padrão.
+
+V6.1 isolada — [continuidade de destino](../operations/agent-providers.md):
+validação cruzada sintética de reabertura, revisão da CLI 0.177.1 e saudação
+curta em grupo. Acompanhar o gate da revisão exata, prova Qwen com dois
+agentes e só então considerar uma prova nativa autorizada. Manter separado
+o acesso a múltiplas contas simultâneas e a atualização de perfis antigos.
+
+V6 isolada — [motores por agente](../operations/agent-providers.md):
+confirmar roteamento, retomada sem troca de motor, cancelamento e delegação
+explícita sem vazamento. Separar cobertura de transporte injetado, Qwen real
+e conta nativa real. Antes de ampliar: validar eleição de destino no navegador,
+vínculo oficial compatível e impedir chamadas cruzadas sem consentimento.
+Rever a recusa de saudações curtas com menção sem enfraquecer governança.
+
+V5.1 — [Qwen local opcional](../operations/adaptive-web.md), trechos após
+citação inválida e commit único da trilha SQLite em avaliação independente.
+Confirmar com modelo real via chat, inclusive encerramento e retomada do
+servidor, e cronometrar persistência além do loop. Exigir novo standard da
+revisão exata antes de integrar; os demais provedores mantêm políticas próprias.
+
+2026-12-12 — V5 isolada: [obrigações visíveis](../operations/adaptive-harness.md),
+[cobertura opcional no chat pessoal](../operations/adaptive-web.md) e
+[recibo como referência de nova tarefa](../operations/receipt-harness.md).
+Para o próximo aceite: duas sequências úteis sem falsa conclusão, vazamento
+ou efeito indevido; repetir com dados inéditos e passar pelo navegador com
+perfil compatível autorizado. Não confundir inferência local e teste injetado.
+Manter agendamento, publicação e notificações fora deste recorte.
+
+2026-12-11 — [Web adaptativa v2](../operations/adaptive-web.md) e
+[consulta e reconciliação](../operations/recovery-v4.md), em cópia isolada.
+Projeção de evidências parciais sem voz e recuperação do histórico testadas
+com provedor injetado; retomar trabalho incerto não autoriza repetir efeito.
+Pendentes: homologação geral, comparação real separada no Core, prova do
+fluxo no navegador com perfil autorizado e revisão humana antes de promover.
+
+2026-12-11 — [Harness adaptativo](../operations/adaptive-harness.md): candidato
+opt-in em validação local com propostas sintéticas. A seguir: controlar
+regressões no gate, validar equivalência do perfil Web com status parcial e
+comparar com um modelo real sob orçamento aprovado. Não promover pela
+contagem de testes ou pelo comparador offline.
+
 Fatia de confiabilidade: consentimento de revisão no grupo não é reaproveitado
 se a proveniência ou o parentesco da origem mudou; duplicata concorrente da
 mesma checagem de relatório devolve estado sem nova leitura. A proposta de

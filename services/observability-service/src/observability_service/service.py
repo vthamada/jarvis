@@ -68,6 +68,8 @@ from shared.workflow_variant_eval import (
     workflow_variant_eval_control_fingerprint,
 )
 
+_SQLITE_RECORD_EVENT = ObservabilityRepository.record_event
+
 
 @dataclass(frozen=True)
 class FlowMetrics:
@@ -1215,8 +1217,17 @@ class ObservabilityService:
     def ingest_events(self, events: list[InternalEventEnvelope]) -> None:
         """Persist the event trail for later inspection."""
 
-        for event in events:
-            self.repository.record_event(event)
+        repository = self.repository
+        # Injected writers and overrides may have their own delivery semantics.
+        if (
+            type(repository) is ObservabilityRepository
+            and type(events) is list and len(events) > 1
+            and getattr(repository.record_event, "__func__", None) is _SQLITE_RECORD_EVENT
+        ):
+            repository.record_events(events)
+        else:
+            for event in events:
+                repository.record_event(event)
         if self.agentic_adapter is not None:
             self.agentic_adapter.emit(events)
 

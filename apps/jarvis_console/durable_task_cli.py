@@ -26,6 +26,7 @@ from apps.jarvis_console.durable_task_runner import SCHEMA, DurableCoreJobRunner
 from apps.jarvis_console.voice_pilot import _isolated_core
 
 INPUT_SCHEMA = "jarvis-durable-core-input-v1"
+_OPERATIONS = ("submit", "status", "resume", "reconcile", "cancel", "pause")
 _MARKER = b"jarvis-durable-core-runtime-v1\n"
 
 
@@ -100,16 +101,47 @@ def _document(value):
     return value["query"]
 
 
+def _recovery_action(snapshot, phase):
+    """Advice only. Every mutation still checks current version, lease and phase."""
+    now = datetime.now(UTC)
+    if snapshot.status in {"cancelled", "failed", "expired"}:
+        return "stopped"
+    if snapshot.lease_until is not None and snapshot.lease_until > now:
+        return "wait_active"
+    if phase == "completed":
+        return "verify_recorded"
+    if snapshot.status == "needs_decision" and phase != "uncertain":
+        return "stopped"
+    if phase in {"started", "uncertain"}:
+        return "reconcile_only"
+    if snapshot.spec.deadline <= now:
+        return "deadline_passed"
+    return "resume_explicit"
+
+
 def operate_task(operation, *, runtime_dir, job_id, actor_ref, session_ref,
                  authorized=False, confirmed=False, document=None, expected_version=None,
                  deadline_seconds=600, lease_seconds=120, include_content=False):
     """Persist only confirmed input; recovered output is reread from canonical Core memory."""
-    if (authorized is not True or operation not in {"submit", "resume", "cancel", "pause"}
+    if (authorized is not True or operation not in _OPERATIONS
             or type(include_content) is not bool
             or (operation != "resume" and include_content)):
         _invalid()
     for value in (job_id, actor_ref, session_ref):
         _ref(value)
+    scope = {"actor_ref": actor_ref, "session_ref": session_ref}
+    if operation == "status":
+        if document is not None or expected_version is not None or confirmed is not False:
+            _invalid()
+        runtime = _runtime(runtime_dir, create=False)
+        snapshot, phase = DurableCoreJobStore.inspect_task(runtime / "jobs.db", job_id, **scope)
+        return {
+            "schema_version": SCHEMA, "job": snapshot.telemetry(), "checkpoint_phase": phase,
+            "recovery_action": _recovery_action(snapshot, phase), "core_invoked": False,
+            "canonical_final_verified": False, "automatic_execution": False,
+            "operator_authenticated": False, "action_authority": False,
+            "content_included": False, "runtime_capability_promoted": False,
+        }
     query = None
     if operation == "submit":
         if (confirmed is not True or expected_version is not None
@@ -124,7 +156,6 @@ def operate_task(operation, *, runtime_dir, job_id, actor_ref, session_ref,
         _invalid()
     runtime = _runtime(runtime_dir, create=operation == "submit")
     store = DurableCoreJobStore(runtime / "jobs.db")
-    scope = {"actor_ref": actor_ref, "session_ref": session_ref}
     if operation == "submit":
         snapshot = store.register_task(
             job_id, input_text=query,
@@ -150,10 +181,12 @@ def operate_task(operation, *, runtime_dir, job_id, actor_ref, session_ref,
             result.update(evidence_mode="active_claim", content_included=False,
                           content_withheld=False)
             return result
+        if operation == "reconcile" and task.phase == "prepared":
+            raise JobStoreError("dispatch_not_started")
         core = _isolated_core(runtime)
         result = DurableCoreJobRunner(store, core, "local-durable-worker").resume(
             job_id, authorized=True, expected_version=expected_version,
-            lease_seconds=lease_seconds, **scope,
+            lease_seconds=lease_seconds, reconcile_only=operation == "reconcile", **scope,
         )
         result.update(content_included=False, content_withheld=False)
         if include_content and result["result_recorded"]:
@@ -185,7 +218,7 @@ class _SafeParser(argparse.ArgumentParser):
 
 def main(argv=None):
     parser = _SafeParser(description=__doc__)
-    parser.add_argument("operation", choices=("submit", "resume", "cancel", "pause"))
+    parser.add_argument("operation", choices=_OPERATIONS)
     parser.add_argument("--authorized", action="store_true", required=True)
     parser.add_argument("--confirm-input", action="store_true")
     parser.add_argument("--runtime-dir", type=Path, required=True)

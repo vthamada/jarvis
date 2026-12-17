@@ -91,6 +91,22 @@ test("actual app boot only checks session, unauthenticated cannot dispatch analy
     assert.equal(calls[0].url, "/api/session"); assert.equal(node("live-final").textContent, "");
   });
 });
+for (const [code, status] of [["pairing_unavailable", 403], ["pairing_rate_limited", 429]]) {
+  test(`one-use session explains a fresh launch without replay: ${code}`, async () => {
+    await withApp([response({ error_code: "session_refused" }, 401),
+      response({ error_code: code }, status)], async ({ node, calls }) => {
+      assert.match(node("live-notice").textContent, /primeiro acesso/i);
+      node("live-secret").value = secret;
+      await node("live-pair-form").dispatch("submit");
+      const notice = node("live-notice").textContent;
+      assert.match(notice, /reinicie o servidor/i);
+      assert.match(notice, /histórico/i);
+      assert.doesNotMatch(notice, new RegExp(secret + "|aguarde", "i"));
+      assert.equal(node("live-secret").value, "");
+      assert.deepEqual(calls.map(row => row.url), ["/api/session", "/api/pair"]);
+    });
+  });
+}
 test("pairing password is cleared before actual fetch and secret never enters visible status", async () => {
   await withApp([response({ error_code: "session_refused" }, 401), (_url, init, { node }) => {
     assert.equal(node("live-secret").value, ""); assert.deepEqual(JSON.parse(init.body), { secret });

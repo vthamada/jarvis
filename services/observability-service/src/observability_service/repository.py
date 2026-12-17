@@ -20,43 +20,54 @@ class ObservabilityRepository:
         self._init_schema()
 
     def record_event(self, event: InternalEventEnvelope) -> None:
+        self.record_events([event])
+
+    def record_events(self, events: list[InternalEventEnvelope]) -> None:
+        """Commit one trail as a unit, retaining immutable per-event identities."""
+
+        if not events:
+            return
         with self._connect() as connection:
-            cursor = connection.execute(
-                """
-                INSERT OR IGNORE INTO internal_events (
-                    event_id, event_name, timestamp, source_service, payload,
-                    correlation_id, request_id, session_id, mission_id, operation_id, tags
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    event.event_id,
-                    event.event_name,
-                    event.timestamp,
-                    event.source_service,
-                    dumps(event.payload),
-                    event.correlation_id,
-                    event.request_id,
-                    event.session_id,
-                    event.mission_id,
-                    event.operation_id,
-                    dumps(event.tags),
-                ),
-            )
-            if cursor.rowcount == 0:
-                row = connection.execute(
-                    """
-                    SELECT event_id, event_name, timestamp, source_service, payload,
-                           correlation_id, request_id, session_id, mission_id,
-                           operation_id, tags
-                    FROM internal_events
-                    WHERE event_id = ?
-                    """,
-                    (event.event_id,),
-                ).fetchone()
-                if row is None or self._row_to_event(row) != event:
-                    raise ValueError("observability event identity is immutable")
+            for event in events:
+                self._insert_event(connection, event)
             connection.commit()
+
+    def _insert_event(self, connection: Connection, event: InternalEventEnvelope) -> None:
+        cursor = connection.execute(
+            """
+            INSERT OR IGNORE INTO internal_events (
+                event_id, event_name, timestamp, source_service, payload,
+                correlation_id, request_id, session_id, mission_id, operation_id, tags
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                event.event_id,
+                event.event_name,
+                event.timestamp,
+                event.source_service,
+                dumps(event.payload),
+                event.correlation_id,
+                event.request_id,
+                event.session_id,
+                event.mission_id,
+                event.operation_id,
+                dumps(event.tags),
+            ),
+        )
+        if cursor.rowcount == 0:
+            row = connection.execute(
+                """
+                SELECT event_id, event_name, timestamp, source_service, payload,
+                       correlation_id, request_id, session_id, mission_id,
+                       operation_id, tags
+                FROM internal_events
+                WHERE event_id = ?
+                """,
+                (event.event_id,),
+            ).fetchone()
+            if row is None or self._row_to_event(row) != event:
+                raise ValueError("observability event identity is immutable")
 
     def list_events(
         self,

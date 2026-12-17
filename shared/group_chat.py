@@ -4,6 +4,13 @@ import hashlib
 import json
 import re
 
+# Persistent aliases, not access grants. Never remap an existing alias to
+# whichever engine happens to be available after a restart.
+LOCAL_AGENT_REF = "ollama-qwen"
+STUDIO_AGENT_REF = "lmstudio"
+NATIVE_AGENT_REF = "codex-agent"
+CHAT_MODEL_REFS = ("default", LOCAL_AGENT_REF, STUDIO_AGENT_REF, NATIVE_AGENT_REF)
+
 _GROUP = re.compile(r"group-[0-9a-f]{32}\Z", re.ASCII)
 _AGENT = re.compile(r"agent-[0-9a-f]{32}\Z", re.ASCII)
 _RUN = re.compile(r"group-run-[0-9a-f]{32}\Z", re.ASCII)

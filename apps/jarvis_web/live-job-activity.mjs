@@ -1,5 +1,3 @@
-import { exactRecord } from "./live-schema.mjs";
-
 // Manual, read-only projection of selected existing jobs. No transport, storage,
 // Core invocation, polling, percentage estimation or action authority lives here.
 const states = ["registered", "running", "succeeded", "failed", "needs_decision", "cancelled", "expired"];
@@ -23,7 +21,17 @@ class PanelFailure extends Error {
   constructor(code) { super(code); this.code = code; }
 }
 const refuse = () => { throw new PanelFailure("invalid_response"); };
-const record = (value, keys) => exactRecord(value, keys, refuse);
+
+// Snapshot only plain, exact, own enumerable data fields. Accessors and symbols
+// are not data from the JSON wire and must not be consulted or reflected.
+function record(value, keys) {
+  if (value === null || typeof value !== "object" || Array.isArray(value) ||
+    ![Object.prototype, null].includes(Object.getPrototypeOf(value)) || Reflect.ownKeys(value).length !== keys.length) refuse();
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  if (keys.some((key) => !Object.hasOwn(descriptors, key) || !descriptors[key].enumerable ||
+    !Object.hasOwn(descriptors[key], "value"))) refuse();
+  return Object.fromEntries(keys.map((key) => [key, descriptors[key].value]));
+}
 const count = (value, maximum) => Number.isSafeInteger(value) && value >= 0 && value <= maximum;
 const validSession = (value) => typeof value === "string" && value.length === 51 && sessionPattern.test(value);
 

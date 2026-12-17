@@ -118,6 +118,7 @@ class SynthesisInput:
     model_tool_loop_guard: Callable[[], str | None] | None = field(default=None, repr=False)
     model_dialogue_outcome: DialogueOutcome | None = field(default=None, repr=False)
     model_dialogue_guard: Callable[[], str | None] | None = field(default=None, repr=False)
+    adaptive_readonly: bool = False
 
 
 @dataclass(frozen=True)
@@ -546,6 +547,9 @@ class SynthesisEngine:
         if self._inference_port is not None or self._generative_port is not None:
             return False
         native = self._annotate_reviewed_source(self._compose_native_result(value), value)
+        if getattr(value, "adaptive_readonly", False) is True:
+            return (value.reviewed_knowledge is None
+                    and self._model_text_eligible(native, value, {"general_assistance"}))
         return self._generative_eligible(native, value)
 
     def model_dialogue_eligible(self, value: SynthesisInput) -> bool:
@@ -624,11 +628,15 @@ class SynthesisEngine:
 
         if type(outcome) is not ToolLoopOutcome:
             return reject("invalid_outcome")
-        if outcome.status not in {
+        partial = (
+            getattr(value, "adaptive_readonly", False) is True
+            and outcome.status == "partial" and outcome.error_code == "report_gap"
+        )
+        if not partial and outcome.status not in {
             "completed", "withheld", "refused", "failed", "cancelled", "timed_out",
         }:
             return reject("invalid_outcome")
-        if outcome.status != "completed":
+        if not partial and outcome.status != "completed":
             return reject(outcome.error_code, outcome.status)
 
         def publication_refusal():
@@ -701,7 +709,8 @@ class SynthesisEngine:
                     return reject("invalid_conversation_recall")
             return replace(
                 native, response_text=native.response_text + "\n\n" + rendered,
-                model_tool_loop_status="completed",
+                model_tool_loop_status=outcome.status,
+                model_tool_loop_error_code=outcome.error_code,
                 model_tool_loop_evidence_mode=outcome.evidence_mode,
                 model_tool_loop_observation_count=len(observations),
                 model_tool_loop_analysis_characters=len(outcome.analysis),

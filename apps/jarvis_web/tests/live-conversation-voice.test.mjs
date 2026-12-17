@@ -134,7 +134,9 @@ test("silent synthesized PCM never manufactures amplitude", async () => {
 });
 for (const changes of [{ governance_decision: "block" }, { governance_decision: "defer_for_validation" },
   { authority: "admin" }, { evidence_mode: "fixture" }, { response_text: " " },
-  { dialogue_tools_status: "not_completed" }, { dialogue_tools_status: "accepted" }])
+  { dialogue_tools_status: "not_completed" }, { dialogue_tools_status: "accepted" },
+  { dialogue_tools_status: "partial", dialogue_tools_error_code: "report_gap",
+    dialogue_tools_reply_kind: "report_analysis", dialogue_tools_observation_count: 1 }])
   test(`non-eligible canonical result never speaks ${JSON.stringify(changes)}`, async () => {
     const s = scene([reply(config())]); await s.initialize(); s.voice.setAutoSpeak(true);
     s.complete({ result: result(changes) }); await flush(); assert.equal(s.calls.length, 1); s.voice.dispose();

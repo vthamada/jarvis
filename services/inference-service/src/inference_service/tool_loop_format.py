@@ -12,14 +12,20 @@ import re
 
 TOOL_LOOP_SCHEMA_NAME = "jarvis_tool_loop_v1"
 TOOL_LOOP_RECALL_SCHEMA_NAME = "jarvis_tool_loop_recall_v1"
+TOOL_LOOP_EMPTY_RECALL_SCHEMA_NAME = "jarvis_tool_loop_no_history_v1"
 _PHASE_KINDS = (("tool_call",), ("tool_call", "final"), ("final",))
+_REPLY_CHOICE = ("tool_call", "reply")
+_REPLY_ONLY = ("reply",)
+_GROUNDED_KINDS = (*_PHASE_KINDS, _REPLY_CHOICE, _REPLY_ONLY)
 
 
 def tool_loop_response_format(allowed_kinds=("tool_call", "final"), *,
-                              grounded_recall=False) -> dict[str, object]:
+                              grounded_recall=False, empty_recall=False) -> dict[str, object]:
     """Return a fresh, host-owned schema with no query, source or model fields."""
     if (type(allowed_kinds) is not tuple or any(type(kind) is not str for kind in allowed_kinds)
-            or allowed_kinds not in _PHASE_KINDS or type(grounded_recall) is not bool):
+            or type(grounded_recall) is not bool or type(empty_recall) is not bool
+            or empty_recall and (not grounded_recall or allowed_kinds == ("tool_call",))
+            or allowed_kinds not in (_GROUNDED_KINDS if grounded_recall else _PHASE_KINDS)):
         raise ValueError("invalid_chat_response_format")
 
     def identifier():
@@ -102,7 +108,23 @@ def tool_loop_response_format(allowed_kinds=("tool_call", "final"), *,
                 },
             ],
         }
+        if empty_recall:
+            # Reuse exactly the closed not_found branch. No candidate IDs,
+            # reports or task text enter a schema; Core still checks the output.
+            response_format["json_schema"]["name"] = TOOL_LOOP_EMPTY_RECALL_SCHEMA_NAME
+            final["properties"]["recall"] = final["properties"]["recall"]["anyOf"][1]
         final["required"].append("recall")
+        if allowed_kinds in (_REPLY_CHOICE, _REPLY_ONLY):
+            schema["anyOf"][1] = {
+                "type": "object",
+                "properties": {
+                    "kind": {"enum": ["reply"]},
+                    "reply": {"type": "string", "minLength": 1, "maxLength": 4000},
+                    "recall": final["properties"]["recall"],
+                },
+                "required": ["kind", "reply", "recall"],
+                "additionalProperties": False,
+            }
     schema["anyOf"] = [branch for branch in schema["anyOf"]
                        if branch["properties"]["kind"]["enum"][0] in allowed_kinds]
     return response_format
@@ -152,14 +174,8 @@ def tool_loop_grounded_recall(content: str) -> bool:
         raise ValueError("invalid_tool_loop_context") from None
 
 
-def _completed_catalog(value):
-    """Validate a narrowing hint against observations, not query/source wording.
-
-    This consistency check is not evidence authentication or a Core permission.
-    The Core still owns observations, exact citations, grants and publication.
-    """
+def _catalog_state(value):
     resources, observations = value.get("available_resource_ids"), value.get("observations")
-    progress = value["continuation"]
 
     def identifier(item):
         return (type(item) is str and re.fullmatch(
@@ -169,7 +185,7 @@ def _completed_catalog(value):
     if (type(resources) is not list or not 1 <= len(resources) <= 32
             or any(not identifier(item) for item in resources)
             or len(set(resources)) != len(resources)
-            or type(observations) is not list or not 1 <= len(observations) <= 3):
+            or type(observations) is not list or len(observations) > 3):
         raise ValueError("invalid_tool_loop_context")
     calls, observed = [], []
     for item in observations:
@@ -184,17 +200,84 @@ def _completed_catalog(value):
         calls.append(item["call_id"])
         if item["resource_id"] not in observed:
             observed.append(item["resource_id"])
+    return resources, calls, observed
+
+
+def _catalog_progress(value, *, choosing=False):
+    """Validate a phase against observations, not query/source wording.
+
+    This consistency check is not evidence authentication or a Core permission.
+    The Core still owns observations, exact citations, grants and publication.
+    """
+    resources, calls, observed = _catalog_state(value)
+    progress = value["continuation"]
     remaining = progress.get("remaining_tool_calls")
-    if (set(observed) != set(resources) or progress.get("used_call_ids") != calls
+    if (progress.get("used_call_ids") != calls
             or progress.get("observed_resource_ids") != observed
             or type(progress.get("step")) is not int or progress["step"] != len(calls) + 1
             or type(remaining) is not int or not 1 <= remaining <= 3 - len(calls)
-            or progress.get("final_required") is not False
-            or progress.get("suggested_call_id") is not None):
+            or progress.get("final_required") is not False):
+        raise ValueError("invalid_tool_loop_context")
+    if not choosing:
+        if set(observed) != set(resources) or progress.get("suggested_call_id") is not None:
+            raise ValueError("invalid_tool_loop_context")
+        return
+
+    # Direct replies cannot replace cited finals after even one read.
+    unread = [resource for resource in resources if resource not in observed]
+    suffix = len(calls) + 1
+    while f"read-report-{suffix}" in calls:
+        suffix += 1
+    if (not _matches(value.get("tool"), {"name": "read_local_report", "read_only": True})
+            or not unread or progress.get("unread_resource_ids") != unread
+            or progress.get("suggested_call_id") != f"read-report-{suffix}"
+            or progress["allowed_response_kinds"] != ["tool_call", "final" if calls else "reply"]):
         raise ValueError("invalid_tool_loop_context")
 
 
-def tool_loop_request_kinds(content: str) -> tuple[str, ...]:
+def _adaptive_empty_recall(context, grounded):
+    """An explicit projection selects the adaptive wire, never prose or source names."""
+    progress = context["continuation"]
+    if "required_unread_resource_ids" not in progress:
+        return False
+    resources, calls, observed = _catalog_state(context)
+    required = progress["required_unread_resource_ids"]
+    unread = [key for key in resources if key not in observed]
+    remaining = progress.get("remaining_tool_calls")
+    if (not grounded or type(required) is not list or len(required) > 3
+            or progress.get("unread_resource_ids") != unread
+            or required != [key for key in unread if key in required]
+            or type(remaining) is not int or not 0 <= remaining <= 3 - len(calls)
+            or progress.get("final_required") is not (remaining == 0)):
+        raise ValueError("invalid_tool_loop_context")
+    if not remaining:
+        if not calls or progress.get("allowed_response_kinds") != ["final"]:
+            raise ValueError("invalid_tool_loop_context")
+    elif required and (progress.get("allowed_response_kinds") != ["tool_call"]
+                       or progress.get("suggested_next_action") != "read_unread_report"):
+        raise ValueError("invalid_tool_loop_context")
+    # _recall_metadata already checked exact USER/assistant pairs against history.
+    return not context["conversation_recall"]["records"]
+
+
+def _agent_reply_profile(context):
+    """Only the closed run_dialogue projection; not a fallback for a broken loop."""
+    from shared.model_tool_loop import ToolAgentContext, agent_context_payload
+
+    required = {"query", "tools", "agent_context", "conversation_recall"}
+    if (not required <= set(context) <= required | {"history"}
+            or context["tools"] != [] or type(context["agent_context"]) is not dict
+            or type(context["query"]) is not str or not context["query"].strip()
+            or len(context["query"]) > 4000 or not _recall_metadata(context)):
+        raise ValueError("invalid_tool_loop_context")
+    fields = dict(context["agent_context"])
+    fields.pop("authority", None)
+    if not _matches(context["agent_context"], agent_context_payload(ToolAgentContext(**fields))):
+        raise ValueError("invalid_tool_loop_context")
+    return _REPLY_ONLY, True, not context["conversation_recall"]["records"]
+
+
+def tool_loop_request_profile(content: str) -> tuple[tuple[str, ...], bool, bool]:
     """Select a bounded host hint, never query/report instructions.
 
     JSON alone does not authenticate a host. The Core's existing composition
@@ -209,30 +292,41 @@ def tool_loop_request_kinds(content: str) -> tuple[str, ...]:
         # Also reject overflowing JSON floats and escaped invalid Unicode in
         # otherwise unused data. The complete parsed tree is bounded by input.
         json.dumps(context, ensure_ascii=False, allow_nan=False).encode("utf-8", "strict")
+        if type(context) is dict and "continuation" not in context:
+            return _agent_reply_profile(context)
         if type(context) is not dict or type(context.get("continuation")) is not dict:
             raise ValueError
-        _recall_metadata(context)
+        grounded = _recall_metadata(context)
+        empty = _adaptive_empty_recall(context, grounded)
         kinds = context["continuation"].get("allowed_response_kinds")
         if type(kinds) is not list or any(type(kind) is not str for kind in kinds):
             raise ValueError
         selected = tuple(kinds)
-        if selected not in _PHASE_KINDS:
+        suggestion = context["continuation"].get("suggested_next_action")
+        if suggestion == "choose":
+            if not grounded:
+                raise ValueError
+            _catalog_progress(context, choosing=True)
+        elif selected not in _PHASE_KINDS:
             raise ValueError
         # Prefer a still-recommended fresh read, without widening what the Core
         # permits. This is opt-in generation guidance, not a coverage policy:
         # the model can repeat a resource or the endpoint can ignore the hint.
-        suggestion = context["continuation"].get("suggested_next_action")
         if (selected == ("tool_call", "final") and type(suggestion) is str
                 and suggestion == "read_unread_report"):
-            return ("tool_call",)
+            selected = ("tool_call",)
         unread = context["continuation"].get("unread_resource_ids")
         if (selected == ("tool_call", "final") and suggestion == "finalize"
                 and type(unread) is list and not unread):
-            _completed_catalog(context)
-            return ("final",)
-        return selected
-    except (ValueError, TypeError, UnicodeError, OverflowError, RecursionError):
+            _catalog_progress(context)
+            selected = ("final",)
+        return selected, grounded, empty and selected != ("tool_call",)
+    except (ValueError, TypeError, KeyError, UnicodeError, OverflowError, RecursionError):
         raise ValueError("invalid_tool_loop_context") from None
+
+
+def tool_loop_request_kinds(content: str) -> tuple[str, ...]:
+    return tool_loop_request_profile(content)[0]
 
 
 def _matches(value, expected):
@@ -254,9 +348,13 @@ def _matches(value, expected):
 
 def tool_loop_format_state(value) -> tuple[str, tuple[str, ...]]:
     """Bind the complete variant, including the legacy/grounded family name."""
-    for grounded in (False, True):
-        for kinds in _PHASE_KINDS:
-            expected = tool_loop_response_format(kinds, grounded_recall=grounded)
+    for grounded, empty in ((False, False), (True, False), (True, True)):
+        for kinds in (_GROUNDED_KINDS if grounded else _PHASE_KINDS):
+            if empty and kinds == ("tool_call",):
+                continue
+            expected = tool_loop_response_format(
+                kinds, grounded_recall=grounded, empty_recall=empty,
+            )
             if _matches(value, expected):
                 return expected["json_schema"]["name"], kinds
     raise ValueError("invalid_chat_response_format")

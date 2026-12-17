@@ -13,6 +13,7 @@ import os
 import queue
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 import threading
@@ -31,6 +32,7 @@ from inference_service.codex_app_server_transport import (
 _MODEL = "gpt-6.1-sol"
 _PROFILE = Path("C:/Users/vtham/AppData/Local/JarvisPrivate/codex-native")
 _MARKER = ".jarvis-native-profile.json"
+NATIVE_CATALOG_NAMES = frozenset({"catalog.json", "model-catalog.json", "models.json"})
 _MAX_LINE, _MAX_WIRE = 512_000, 4_000_000
 # Native-only patch: 0.166.0-alpha.6, reviewed 2026-11-04 with its generated
 # schema and real isolated stdio/thread admission. Legacy relay pins are unchanged.
@@ -50,6 +52,16 @@ _REVIEWED_NATIVE_PATCH_SHA256 = frozenset({
     # initialize/ephemeral read-only admission, zero account RPC/model turns.
     # New thread attachment/moderation fields remain guarded; no relay pin change.
     "094d4db493de22025712cc5963854e7654b7c97f4cee795e3e986270a0f4f6b4",
+    # 2026-12-12: 0.177.1, 495 regenerated schemas; native-v61-admission
+    # passed strict initialize and ephemeral read-only thread/start offline.
+    # Native only. The account and model turn were not exercised during review.
+    "c30054e1e11e6362f1f4f30ae50b0100cfc37fc5c5ff47a81ba541532fbbd8ef",
+    # 2026-12-13: 0.177.4, native-bridges-admission. All 495 schemas
+    # matched 0.177.1; strict ephemeral read-only thread/start passed offline.
+    "1b282960b16ec4295ca060ea1dd3f7db6825f6d4c5f030c8e63fb78ab717c418",
+    # 2026-12-16: 0.178.0-alpha.5; live-1612/admissao. 499 schemas,
+    # strict ephemeral read-only thread/start offline. Native profile only.
+    "99abe8e68b162c0fea1b4ebd536bd71d15bfb573f5fd884bc1782c8b2cbc1a44",
 })
 
 
@@ -58,15 +70,36 @@ def _fail(code):
     raise CodexAppServerTransportError(code, status)
 
 
+def native_profile_path(native_slot="primary"):
+    """Resolve a host-owned name, never a caller-supplied directory or account."""
+    if type(native_slot) is not str or native_slot not in {"primary", "agent"}:
+        raise ValueError("invalid_codex_native_options")
+    if native_slot == "primary":
+        return _PROFILE
+    return _PROFILE.parent / "agent" / "codex-native"
+
+
 def _require_no_profile_config(profile):
     """This owned profile must not supply custom config; not an OS-policy attestation."""
     try:
         (profile / "config.toml").lstat()
     except FileNotFoundError:
+        pass
+    except OSError:
+        _fail("codex_unsafe_config")
+    else:
+        _fail("codex_unsafe_config")
+    # Only Codex opens its credential file. A fresh login can start without it,
+    # but a redirected/shared store would defeat the two profile boundaries.
+    try:
+        entry = (profile / "auth.json").lstat()
+    except FileNotFoundError:
         return
     except OSError:
-        pass
-    _fail("codex_unsafe_config")
+        _fail("codex_unsafe_config")
+    if (not stat.S_ISREG(entry.st_mode) or entry.st_nlink != 1
+            or getattr(entry, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        _fail("codex_unsafe_config")
 
 
 class NativeSession:
@@ -82,7 +115,9 @@ class NativeSession:
         *,
         process_factory=None,
         expected_account_binding_sha256=None,
+        native_slot="primary",
     ):
+        native_profile_path(native_slot)  # Closed option; constructors do no file I/O.
         if (
             type(authorized) is not bool
             or (process_factory is not None and not callable(process_factory))
@@ -98,6 +133,7 @@ class NativeSession:
         self._executable, self._profile = Path(executable), Path(profile)
         self._parent, self._catalog = Path(runtime_parent), Path(model_catalog)
         self._authorized, self._factory = authorized, process_factory
+        self._native_slot = native_slot
         self._expected_account_binding = expected_account_binding_sha256
         self._initial = (
             self._executable,
@@ -106,6 +142,7 @@ class NativeSession:
             self._catalog,
             authorized,
             process_factory,
+            native_slot,
             expected_account_binding_sha256,
         )
         self._initial_identity = self._initial
@@ -145,6 +182,7 @@ class NativeSession:
         if (
             self._initial is not self._initial_identity
             or type(self._authorized) is not bool
+            or type(self._native_slot) is not str
             or type(self._expected_account_binding) is not type(self._initial_identity[-1])
             or (
                 self._executable,
@@ -153,6 +191,7 @@ class NativeSession:
                 self._catalog,
                 self._authorized,
                 self._factory,
+                self._native_slot,
                 self._expected_account_binding,
             )
             != self._initial
@@ -178,8 +217,22 @@ class NativeSession:
     def _validate_profile(self):
         if not self._authorized:
             _fail("codex_not_authorized")
+        self._fence()
         profile = self._profile.resolve(strict=True)
         parent = self._parent.resolve(strict=True)
+        agent = self._native_slot == "agent"
+        if ((self._factory is None or agent)
+                and profile != native_profile_path(self._native_slot).resolve(strict=True)):
+            _fail("codex_unsafe_config")
+        catalog_path = self._catalog.resolve(strict=True)
+        if agent:
+            if (parent != profile.parent / "codex-setup-runtime"
+                    or catalog_path.parent != profile.parent
+                    or catalog_path.name not in NATIVE_CATALOG_NAMES
+                    or not self._catalog.is_absolute()):
+                _fail("codex_unsafe_config")
+        elif any(p.is_relative_to(profile.parent / "agent") for p in (parent, catalog_path)):
+            _fail("codex_unsafe_config")
         if (
             not self._profile.is_absolute()
             or not self._parent.is_absolute()
@@ -188,20 +241,26 @@ class NativeSession:
             or parent == profile
             or parent.is_relative_to(profile)
             or any(part.casefold().startswith("onedrive") for part in parent.parts)
-            or (self._factory is None and profile != _PROFILE.resolve(strict=True))
         ):
             _fail("codex_unsafe_config")
-        for path in [self._profile, *self._profile.parents, self._profile / _MARKER]:
+        for path in [self._profile, *self._profile.parents, self._profile / _MARKER,
+                     self._parent, self._catalog]:
             if path.is_symlink() or getattr(path.lstat(), "st_file_attributes", 0) & 0x400:
                 _fail("codex_unsafe_config")
+        if any(path.stat().st_nlink != 1 for path in (profile / _MARKER, self._catalog)):
+            _fail("codex_unsafe_config")
         _require_no_profile_config(profile)
         with (profile / _MARKER).open("rb") as stream:
             marker_bytes = stream.read(4097)
         marker = _decode(marker_bytes)
+        fields = {"schema_version", "profile_id", "auth_mode"}
+        if agent:
+            fields.add("native_slot")
         if (
             len(marker_bytes) > 4096
             or type(marker) is not dict
-            or set(marker) != {"schema_version", "profile_id", "auth_mode"}
+            or set(marker) != fields
+            or (agent and marker["native_slot"] != "agent")
             or marker["schema_version"] != "jarvis-codex-native-profile-v1"
             or marker["auth_mode"] != "chatgpt_native"
             or type(marker["profile_id"]) is not str
@@ -239,8 +298,11 @@ class NativeSession:
             temp.mkdir()
             resolved_profile = self._profile.resolve(strict=True)
             userdata = resolved_profile / "native-userdata"
-            for name in ("roaming", "local"):
-                (userdata / name).mkdir(parents=True, exist_ok=True)
+            for directory in (userdata, userdata / "roaming", userdata / "local"):
+                directory.mkdir(exist_ok=True)
+                if (directory.is_symlink()
+                        or getattr(directory.lstat(), "st_file_attributes", 0) & 0x400):
+                    _fail("codex_unsafe_config")
             owned_catalog = self._runtime / "catalog.json"
             owned_catalog.write_bytes(catalog)
             env = {
@@ -526,6 +588,9 @@ class NativeSession:
 
     def propose(self, payload, *, timeout_seconds=120, cancellation=None):
         deadline = self._deadline(timeout_seconds)
+        if self._native_slot == "agent" and self._expected_account_binding is None:
+            # Account setup can inspect or connect a slot, never start model work.
+            _fail("codex_not_authorized")
         if cancellation is not None and not isinstance(cancellation, threading.Event):
             _fail("codex_invalid_request")
         try:
@@ -613,9 +678,13 @@ class NativeSession:
                 moderation = item.get("moderation")
                 if item["type"] == "agentMessage" and moderation is not None and (
                     type(moderation) is not dict
-                    or not {"moderated"} <= set(moderation) <= {"moderated", "display"}
+                    or not {"moderated"} <= set(moderation) <= {
+                        "moderated", "display", "promptWellbeingResults",
+                    }
                     or moderation.get("moderated") is not False
                     or moderation.get("display") is not None
+                    # Optional wire null only, never any results (even an empty list).
+                    or moderation.get("promptWellbeingResults") is not None
                 ):
                     # Native restrictions are never stripped to obtain a final.
                     _fail("codex_inference_failed")
@@ -716,11 +785,16 @@ class NativeSession:
                 if self._child.poll() is None:
                     self._child.kill()
                 self._child.wait(timeout=3)
-                for pipe in (self._child.stdin, self._child.stdout, self._child.stderr):
-                    pipe.close()
+                # Process termination delivers EOF. Do not dispose a Windows pipe
+                # while a worker still holds its read buffer. A stalled worker
+                # must fail cleanup, not trigger an unbounded close or hide failure.
                 for reader in self._readers:
-                    reader.join(timeout=1)
+                    if reader.ident is not None:
+                        reader.join(timeout=1)
                 okay = all(not reader.is_alive() for reader in self._readers)
+                if okay:
+                    for pipe in (self._child.stdin, self._child.stdout, self._child.stderr):
+                        pipe.close()
             except Exception:
                 okay = False
         if okay and self._runtime is not None:

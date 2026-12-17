@@ -19,6 +19,17 @@ const recall = "Você declarou anteriormente: " + canonicalLiteral(remembered, f
 const marker = "Model-generated analysis (unverified; not facts, grants or action confirmations):";
 const count = (value) => Array.from(value).length;
 const source = "documentation", quote = "13 reviewed items";
+const adaptive = "jarvis-local-dialogue-tools-v2";
+const gap = "Partial: lacuna na verificação das fontes. Apenas trechos confirmados.";
+function partial(changes = {}) {
+  return final("report_analysis", {
+    intent: "general_assistance", dialogue_tools_status: "partial", dialogue_tools_error_code: "report_gap",
+    dialogue_tools_reply_characters: count(gap), dialogue_tools_recall_characters: 0,
+    response_text: "Final preservada.\n\n" + [marker, "Analysis: " + canonicalLiteral(gap),
+      "Selected report: " + canonicalLiteral(source), "Observed quote: " + canonicalLiteral(quote)].join("\n"),
+    ...changes,
+  });
+}
 function final(kind = "report_analysis", changes = {}) {
   const annex = kind === "dialogue" ? [marker, "Dialogue reply: " + canonicalLiteral(reply),
     "Conversation recall: " + canonicalLiteral(recall), "Scope: conversation_only; no tools or external actions."] :
@@ -44,6 +55,92 @@ async function rig(responses, action) {
   } });
   try { await client.initialize(); await action(client, calls); } finally { client.pageHide(); }
 }
+
+const adaptiveFlow = (value, versions = [adaptive, adaptive, adaptive]) => [
+  response(session), response(envelope("issued", null, versions[0]), 201),
+  response(envelope("running", null, versions[1]), 202),
+  response(envelope("completed", value, versions[2])),
+];
+test("explicit host coverage pins both requests and refuses fallback to v1", async () => {
+  const options = { consent: true, coverage: "all_authorized" };
+  const value = partial();
+  await rig(adaptiveFlow(value), async (client, calls) => {
+    const state = await client.submitDialogue(value.query, options);
+    assert.deepEqual(state.result, value);
+    assert.deepEqual(JSON.parse(calls[1].body), options);
+    assert.deepEqual(JSON.parse(calls[2].body), { ticket, query: value.query, ...options });
+  });
+  await rig(flow(), async (client, calls) => {
+    assert.equal((await client.submitDialogue(value.query, options)).errorCode, "invalid_response");
+    assert.equal(calls.length, 2);
+  });
+  await rig(flow(), async (client, calls) => {
+    for (const invalid of [{ ...options, consent: false }, { ...options, source }, { consent: true, coverage: source },
+      { consent: true, coverage: [source] }, { consent: true, coverage: null }]) {
+      assert.equal((await client.submitDialogue(value.query, invalid)).errorCode, "consent_required");
+    }
+    assert.equal(calls.length, 1);
+  });
+});
+for (const value of [partial(), final("report_analysis", { intent: "general_assistance" }), final("dialogue")]) {
+  test("host-selected adaptive version pins " + value.dialogue_tools_status + " " + value.dialogue_tools_reply_kind, async () => {
+    await rig(adaptiveFlow(value), async (client, calls) => {
+      const state = await client.submitDialogue(value.query, { consent: true });
+      assert.deepEqual(state.result, value);
+      assert.equal(state.resultSchema, adaptive);
+      assert.deepEqual(JSON.parse(calls[2].body), { ticket, query: value.query, consent: true });
+      const view = await projectDialogueToolsResult(state.result, state.resultSchema);
+      assert.ok(view);
+      if (value.dialogue_tools_status === "partial") {
+        assert.equal(view.partial, true);
+        assert.equal(view.recall, "");
+        assert.deepEqual(view.citations, [{ sourceRef: source, quote }]);
+        assert.ok(!view.analysis.includes("Partial:"));
+        assert.equal(view.analysis, "Não consegui concluir a análise. Estes são os trechos que pude confirmar:");
+      } else assert.equal(view.analysis, reply);
+    });
+  });
+}
+test("adaptive partial is available by GET-only recovery without changing the version 1 contract", async () => {
+  const resumed = { ...session, last_ticket: ticket };
+  await rig([response(resumed), response(resumed), response(envelope("completed", partial(), adaptive))], async (client, calls) => {
+    const state = await client.recover();
+    assert.equal(state.resultSchema, adaptive); assert.deepEqual(state.result, partial());
+    assert.ok(calls.every((call) => call.method === "GET"));
+  });
+  assert.equal(await projectDialogueToolsResult(partial()), null);
+  assert.equal(await projectDialogueToolsResult(final("report_analysis", { intent: "general_assistance" })), null);
+  for (const versions of [[schema,schema,schema], [adaptive,schema,adaptive], [schema,adaptive,adaptive], [adaptive,adaptive,schema]]) {
+    await rig(adaptiveFlow(partial(), versions), async (client) => {
+      assert.equal((await client.submitDialogue(partial().query, { consent: true })).errorCode, "invalid_response");
+    });
+  }
+});
+for (const changes of [{ dialogue_tools_reply_kind: "dialogue" }, { dialogue_tools_error_code: null },
+  { dialogue_tools_error_code: "other" }, { dialogue_tools_observation_count: 0 },
+  { dialogue_tools_recall_characters: 1 }, { intent: "analysis" }, { authority: "execute" },
+  { governance_decision: "block" }, { dialogue_tools_evidence_mode: "fixture" }]) {
+  test("adaptive gap refuses " + JSON.stringify(changes), async () => {
+    await rig(adaptiveFlow(partial(changes)), async (client) => {
+      assert.equal((await client.submitDialogue(partial().query, { consent: true })).errorCode, "invalid_response");
+    });
+    assert.equal(await projectDialogueToolsResult(partial(changes), adaptive), null);
+  });
+}
+test("gap excerpts require exact canonical framing, one pair per distinct observed resource and no recall", async () => {
+  const raw = partial().response_text;
+  const pair = '\nSelected report: "extra"\nObserved quote: "42"';
+  const two = partial({ response_text: raw + pair, dialogue_tools_observation_count: 2 });
+  assert.equal((await projectDialogueToolsResult(two, adaptive)).citations.length, 2);
+  for (const response_text of [raw + pair, raw + "\nConversation recall: " + canonicalLiteral(recall),
+    raw.replace(canonicalLiteral(gap), canonicalLiteral("Concluí a pesquisa.")), raw.replace("Partial", "Success"),
+    raw.replace('report: "documentation"', 'report: "../other"'), raw + "\n", raw.replace("Final preservada.", marker)]) {
+    assert.notEqual(response_text, raw);
+    assert.equal(await projectDialogueToolsResult(partial({ response_text }), adaptive), null);
+  }
+  assert.equal(await projectDialogueToolsResult({ ...two, response_text: raw + pair.replace("extra", source) }, adaptive), null);
+  assert.equal(await projectDialogueToolsResult(partial({ dialogue_tools_observation_count: 2 }), adaptive), null);
+});
 
 for (const kind of ["dialogue", "report_analysis"]) test(`unified dialogue admits ${kind} through the same consent-only route`, async () => {
   const value = final(kind);

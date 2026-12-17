@@ -7,6 +7,7 @@ const ticket = "web-request-" + "a".repeat(32);
 const sessionRef = "session://web-live/" + "b".repeat(32);
 const query = "Compare os relatórios do piloto.";
 const plain = "jarvis-local-dialogue-v1", tools = "jarvis-local-dialogue-tools-v1";
+const adaptive = "jarvis-local-dialogue-tools-v2";
 const native = "jarvis-local-analysis-v1";
 const session = (last_ticket = null) => ({ schema_version: "jarvis-local-session-v1", authenticated: true,
   session_ref: sessionRef, csrf_token: "c".repeat(64), expires_in_seconds: 900, last_ticket });
@@ -16,7 +17,7 @@ const final = (schema, text = "Resposta canônica intacta.") => ({ query, respon
   evidence_mode: "core_local", generative_status: "disabled", authority: "none",
   ...(schema === plain ? { dialogue_status: "completed", dialogue_error_code: null,
     dialogue_evidence_mode: "injected_transport", dialogue_reply_characters: 5, dialogue_recall_characters: 5 } : {}),
-  ...(schema === tools ? { dialogue_tools_status: "completed", dialogue_tools_error_code: null,
+  ...([tools, adaptive].includes(schema) ? { dialogue_tools_status: "completed", dialogue_tools_error_code: null,
     dialogue_tools_evidence_mode: "injected_transport", dialogue_tools_reply_kind: "report_analysis",
     dialogue_tools_observation_count: 2, dialogue_tools_reply_characters: 5,
     dialogue_tools_recall_characters: 5 } : {}) });
@@ -44,7 +45,7 @@ function oneSubmission(calls) {
   assert.equal(calls.filter((call) => call.url === "/api/dialogue").length, 1);
 }
 
-for (const schema of [plain, tools]) {
+for (const schema of [plain, tools, adaptive]) {
   test(`${schema}: native dialogue completes after the former 30s UI cutoff`, async (context) => {
     const gate = deferred(), { client, calls } = rig(context, start(schema, gate));
     await client.initialize();

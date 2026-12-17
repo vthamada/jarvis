@@ -546,9 +546,33 @@ class MemoryRepository(ABC):
     def record_memory_lifecycle_review_decision(
         self,
         record: StoredMemoryLifecycleReviewDecision,
+        *,
+        expected_previous_id: str | None,
     ) -> None:
-        """Persist one human memory-maintenance review decision."""
+        """Append once only if the observed predecessor is still current."""
         raise NotImplementedError
+
+    @staticmethod
+    def _check_review_append(connection, decision, expected_previous_id):
+        """Both backends hold their write lock until INSERT and commit."""
+        replayed = connection.execute(
+            "SELECT 1 FROM memory_lifecycle_review_decisions "
+            "WHERE candidate_id = ? AND governance_assessment_id = ? LIMIT 1",
+            (decision.candidate_id, decision.governance_assessment_id),
+        ).fetchone()
+        if replayed is not None:
+            raise ValueError("duplicate memory lifecycle review assessment")
+        current = connection.execute(
+            "SELECT review_decision_id, timestamp FROM memory_lifecycle_review_decisions "
+            "WHERE candidate_id = ? ORDER BY timestamp DESC, review_decision_id DESC LIMIT 1",
+            (decision.candidate_id,),
+        ).fetchone()
+        if (current["review_decision_id"] if current else None) != expected_previous_id:
+            raise ValueError("stale memory lifecycle review")
+        if current and (decision.timestamp, decision.review_decision_id) <= (
+            current["timestamp"], current["review_decision_id"],
+        ):
+            raise ValueError("nonmonotonic memory lifecycle review")
 
     def list_memory_lifecycle_review_decisions(
         self,
@@ -2893,9 +2917,13 @@ class SqliteMemoryRepository(MemoryRepository):
     def record_memory_lifecycle_review_decision(
         self,
         record: StoredMemoryLifecycleReviewDecision,
+        *,
+        expected_previous_id: str | None,
     ) -> None:
         decision = record.decision
         with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._check_review_append(connection, decision, expected_previous_id)
             connection.execute(
                 """
                 INSERT INTO memory_lifecycle_review_decisions (
@@ -6288,9 +6316,16 @@ class PostgresMemoryRepository(MemoryRepository):
     def record_memory_lifecycle_review_decision(
         self,
         record: StoredMemoryLifecycleReviewDecision,
+        *,
+        expected_previous_id: str | None,
     ) -> None:
         decision = record.decision
         with self._connect() as connection, connection.cursor() as cursor:
+            connection.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
+                (f"memory-lifecycle-review:{decision.candidate_id}",),
+            )
+            self._check_review_append(connection, decision, expected_previous_id)
             cursor.execute(
                 """
                 INSERT INTO memory_lifecycle_review_decisions (

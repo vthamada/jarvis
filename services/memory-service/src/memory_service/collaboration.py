@@ -19,7 +19,12 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from shared.group_chat import CHAT_MODEL_REFS
+
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,95}\Z", re.ASCII)
+_REPORT_GAP = "group_chat_report_gap"
+_PLAN_DIGEST = re.compile(r"[0-9a-f]{64}", re.ASCII)
+_PAUSE_HOST = "group-pause-"
 
 
 class CollaborationRefused(ValueError):
@@ -27,6 +32,21 @@ class CollaborationRefused(ValueError):
 
     def __init__(self) -> None:
         super().__init__("collaboration_refused")
+
+
+def _validate_allowances(allowances, recipients):
+    if (type(allowances) is not list or len(allowances) != len(recipients)
+            or any(type(value) is not int or not 1 <= value <= 2**31 for value in allowances)):
+        raise CollaborationRefused()
+
+
+def _validate_reports(reports, recipients, parent_message_id):
+    if (type(reports) is not tuple or len(reports) > 3
+            or any(type(item) is not str or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", item)
+                   for item in reports)
+            or len(set(reports)) != len(reports)
+            or reports and (len(recipients) != 1 or parent_message_id is not None)):
+        raise CollaborationRefused()
 
 
 def _identifier(value: object) -> str:
@@ -60,6 +80,16 @@ def _request_id(value: object) -> str:
             or any(not 33 <= ord(char) <= 126 for char in value)):
         raise CollaborationRefused()
     return value
+
+
+def _chat_cursor(before):
+    if before is None:
+        return None
+    if (type(before) is not str
+            or re.fullmatch(r"[1-9][0-9]{0,19}", before, flags=re.ASCII) is None
+            or int(before) > 2**63 - 1):
+        raise CollaborationRefused()
+    return int(before)
 
 
 def _now() -> str:
@@ -550,7 +580,18 @@ class CollaborationRepository:
             return self._task_view(self._task(connection, owner_ref, task_id))
 
     def _chat_run(self, connection, owner_ref, run_id):
-        row = self._one(connection, "collaboration_chat_runs", owner_ref, "run_id", run_id)
+        record = connection.execute(
+            "SELECT r.*,c.required_reports,s.run_id AS staged_run FROM collaboration_chat_runs r "
+            "LEFT JOIN collaboration_chat_reports c ON c.owner_ref=r.owner_ref "
+            "AND c.run_id=r.run_id LEFT JOIN collaboration_chat_stages s "
+            "ON s.owner_ref=r.owner_ref AND s.run_id=r.run_id "
+            "WHERE r.owner_ref=? AND r.run_id=?", (owner_ref, run_id),
+        ).fetchone()
+        if record is None:
+            raise CollaborationRefused()
+        row = dict(record)
+        encoded = row.pop("required_reports")
+        staged = row.pop("staged_run") is not None
         try:
             row["recipient_ids"] = json.loads(row["recipient_ids"])
             row["recipient_revisions"] = json.loads(row["recipient_revisions"])
@@ -569,6 +610,25 @@ class CollaborationRepository:
                     or (row["parent_message_id"] is not None
                         and (not 1 <= row["depth"] <= 3 or len(recipients) != 1
                              or len(revisions) != 2))):
+                raise CollaborationRefused()
+            if staged:
+                if len(recipients) < 2 or row["parent_message_id"] is not None:
+                    raise CollaborationRefused()
+                row["staged"] = True
+                row["paused"] = (row["status"] == "running"
+                                 and _identifier(row["host_id"]).startswith(_PAUSE_HOST))
+            if encoded is not None:
+                reports = json.loads(encoded)
+                if type(reports) is not list or not reports:
+                    raise CollaborationRefused()
+                row["required_reports"] = tuple(reports)
+                _validate_reports(row["required_reports"], recipients, row["parent_message_id"])
+            if row["error_code"] == _REPORT_GAP and (
+                    row["status"] != "failed" or encoded is None or not connection.execute(
+                        "SELECT 1 FROM collaboration_chat_replies WHERE owner_ref=? "
+                        "AND run_id=? AND agent_id=? AND parent_message_id IS NULL",
+                        (owner_ref, run_id, recipients[0]),
+                    ).fetchone()):
                 raise CollaborationRefused()
         except (TypeError, ValueError):
             raise CollaborationRefused() from None
@@ -607,7 +667,62 @@ class CollaborationRepository:
                 if (result["speaker_agent_id"] != linked_agent
                         or result["request_id"] != group_request_id(run["run_id"], linked_agent)):
                     raise CollaborationRefused()
+                if run.get("required_reports"):
+                    result["required_reports"] = run["required_reports"]
+                    result["report_gap"] = run["error_code"] == _REPORT_GAP
         return result
+
+    @staticmethod
+    def _chat_review_kind(connection, owner_ref, run_id):
+        row = connection.execute(
+            "SELECT kind FROM collaboration_chat_reviews WHERE owner_ref=? AND run_id=?",
+            (owner_ref, run_id),
+        ).fetchone()
+        return row["kind"] if row else None
+
+    def _chat_handoff(self, connection, owner_ref, message):
+        """An advisory hint on read; checked again under BEGIN IMMEDIATE at admission."""
+        reviewer = message["speaker_agent_id"]
+        if reviewer is None or message["run_id"] is None:
+            return {}
+        kind = self._chat_review_kind(connection, owner_ref, message["run_id"])
+        if kind == "return":
+            return {"handoff_closed": True}
+        if kind != "review":
+            return {}
+        review = self._chat_run(connection, owner_ref, message["run_id"])
+        if (review["status"] != "completed" or review["depth"] != 1
+                or review["recipient_ids"] != [reviewer]
+                or connection.execute(
+                    "SELECT 1 FROM collaboration_chat_reviews WHERE owner_ref=? AND return_of=?",
+                    (owner_ref, message["message_id"]),
+                ).fetchone()):
+            return {}
+        group_id = message["group_id"]
+        root = self._chat_message(connection, owner_ref, group_id, review["parent_message_id"])
+        author = root["speaker_agent_id"]
+        if author is None or root["run_id"] is None or author == reviewer:
+            return {}
+        original = self._chat_run(connection, owner_ref, root["run_id"])
+        if (original["status"] != "completed" or original["depth"] != 0
+                or author not in original["recipient_ids"]
+                or review["recipient_revisions"].get(author)
+                != original["recipient_revisions"][author]):
+            return {}
+        group = self._group(connection, owner_ref, group_id)
+        for agent_id in (author, reviewer):
+            profile = self._agent(connection, owner_ref, agent_id)
+            if (agent_id not in group["agent_ids"] or profile["status"] != "active"
+                    or profile["model_ref"] not in CHAT_MODEL_REFS
+                    or profile["revision"] != review["recipient_revisions"].get(agent_id)):
+                return {}
+        return {"return_to_agent_id": author}
+
+    def _validate_handoff(self, connection, owner_ref, parent, target, kind):
+        handoff = self._chat_handoff(connection, owner_ref, parent)
+        if (handoff.get("handoff_closed")
+                or (kind == "return" and target != handoff.get("return_to_agent_id"))):
+            raise CollaborationRefused()
 
     def _chat_live(self, connection, owner_ref, run):
         group = self._group(connection, owner_ref, run["group_id"])
@@ -622,13 +737,157 @@ class CollaborationRepository:
                 raise CollaborationRefused()
         for agent_id, revision in run["recipient_revisions"].items():
             agent = self._agent(connection, owner_ref, agent_id, active=True)
-            if (agent_id not in group["agent_ids"] or agent["model_ref"] != "default"
+            if (agent_id not in group["agent_ids"] or agent["model_ref"] not in CHAT_MODEL_REFS
                     or type(revision) is not int or not 0 <= revision <= 2**63 - 1
                     or agent["revision"] != revision):
                 raise CollaborationRefused()
 
+    def _chat_checkpoint(self, connection, owner_ref, run):
+        """Only a published prefix may be resumed. A final NULL usage means in doubt."""
+        key = (owner_ref, run["run_id"])
+        plan = connection.execute(
+            "SELECT plan_digest,allowances FROM collaboration_chat_checkpoints "
+            "WHERE owner_ref=? AND run_id=?", key,
+        ).fetchone()
+        if plan is None:
+            if run.get("staged"):
+                raise CollaborationRefused()
+            return None
+        digest, recipients = plan["plan_digest"], run["recipient_ids"]
+        if (type(digest) is not str or not _PLAN_DIGEST.fullmatch(digest)
+                or run["parent_message_id"] is not None or len(recipients) < 2):
+            raise CollaborationRefused()
+        try:
+            allowances = json.loads(plan["allowances"])
+        except (TypeError, ValueError):
+            raise CollaborationRefused() from None
+        _validate_allowances(allowances, recipients)
+        attempts = connection.execute(
+            "SELECT agent_id,host_id,used FROM collaboration_chat_attempts "
+            "WHERE owner_ref=? AND run_id=? ORDER BY rowid LIMIT 4", key,
+        ).fetchall()
+        started = [item["agent_id"] for item in attempts]
+        replies = {item["agent_id"]: item["message_id"] for item in connection.execute(
+            "SELECT agent_id,message_id FROM collaboration_chat_replies "
+            "WHERE owner_ref=? AND run_id=? ORDER BY rowid LIMIT 4", key,
+        )}
+        if (started != recipients[:len(started)] or list(replies) != started[:len(replies)]
+                or len(started) - len(replies) not in (0, 1)
+                or run.get("paused") and (not replies or len(started) != len(replies))
+                or (run["status"] == "completed") != (len(replies) == len(recipients))):
+            raise CollaborationRefused()
+        used, charges = 0, []
+        for attempt in attempts:
+            agent, total = attempt["agent_id"], attempt["used"]
+            if agent not in replies:
+                if total is not None or attempt["host_id"] != run["host_id"]:
+                    raise CollaborationRefused()
+                continue
+            reply = self._chat_message(connection, owner_ref, run["group_id"], replies[agent])
+            if (reply["run_id"] != run["run_id"] or reply["speaker_agent_id"] != agent
+                    or type(total) is not int or not used < total <= 12
+                    or total - used > allowances[len(charges)]):
+                raise CollaborationRefused()
+            charges.append(total - used)
+            used = total
+        # Missing rows are not proof that dispatch never began. Cross-check
+        # the separately written, bounded audit trail before offering more work.
+        events = connection.execute(
+            "SELECT event_type,details FROM collaboration_events "
+            "WHERE owner_ref=? AND group_id=? AND event_type IN "
+            "('collaboration.chat_recipient_started','collaboration.chat_reply_published') "
+            "AND instr(details,?)>0 ORDER BY event_id LIMIT 7",
+            (owner_ref, run["group_id"], run["run_id"]),
+        )
+        expected = []
+        for attempt in attempts:
+            agent = attempt["agent_id"]
+            expected.append(("collaboration.chat_recipient_started", agent,
+                             attempt["host_id"], None, None))
+            if agent in replies:
+                expected.append(("collaboration.chat_reply_published", agent,
+                                 None, replies[agent], attempt["used"]))
+        recorded = []
+        for entry in events:
+            try:
+                details = json.loads(entry["details"])
+            except (TypeError, ValueError):
+                raise CollaborationRefused() from None
+            if (type(details) is not dict or details.get("run_id") != run["run_id"]
+                    or "used" in details and type(details["used"]) is not int):
+                raise CollaborationRefused()
+            recorded.append((entry["event_type"], details.get("agent_id"), details.get("host_id"),
+                             details.get("message_id"), details.get("used")))
+        if recorded != expected:
+            raise CollaborationRefused()
+        return {"plan_digest": digest, "started_ids": started, "reply_ids": replies,
+                "used": used, "allowances": allowances, "charges": charges}
+
+    def chat_checkpoint(self, *, owner_ref, run_id):
+        owner_ref, run_id = _owner(owner_ref), _identifier(run_id)
+        with self._connection() as connection:
+            connection.execute("BEGIN")
+            run = self._chat_run(connection, owner_ref, run_id)
+            return self._chat_checkpoint(connection, owner_ref, run)
+
+    def _chat_next(self, connection, owner_ref, run_id, host_id, plan_digest):
+        run = self._chat_run(connection, owner_ref, run_id)
+        self._chat_live(connection, owner_ref, run)
+        state = self._chat_checkpoint(connection, owner_ref, run)
+        if (state is None or _identifier(host_id) != run["host_id"]
+                or type(plan_digest) is not str or state["plan_digest"] != plan_digest
+                or state["started_ids"] != list(state["reply_ids"])
+                or len(state["started_ids"]) == len(run["recipient_ids"]) or state["used"] >= 12):
+            raise CollaborationRefused()
+        return run, state
+
+    def chat_begin_recipient(self, *, owner_ref, run_id, host_id, agent_id, plan_digest):
+        owner_ref, run_id = _owner(owner_ref), _identifier(run_id)
+        with self._connection(write=True) as connection:
+            run, state = self._chat_next(connection, owner_ref, run_id, host_id, plan_digest)
+            if (run.get("paused")
+                    or _identifier(agent_id) != run["recipient_ids"][len(state["started_ids"])]):
+                raise CollaborationRefused()
+            connection.execute(
+                "INSERT INTO collaboration_chat_attempts "
+                "(owner_ref,run_id,agent_id,host_id) VALUES(?,?,?,?)",
+                (owner_ref, run_id, agent_id, host_id),
+            )
+            self._event(connection, owner_ref, "collaboration.chat_recipient_started",
+                        group_id=run["group_id"], run_id=run_id, agent_id=agent_id,
+                        host_id=host_id)
+            state["started_ids"].append(agent_id)
+            return state
+
+    def chat_takeover(self, *, owner_ref, run_id, host_id, previous_host, plan_digest,
+                      expected_replies, used):
+        owner_ref, run_id = _owner(owner_ref), _identifier(run_id)
+        if (_identifier(host_id) == _identifier(previous_host)
+                or type(expected_replies) is not dict or type(used) is not int):
+            raise CollaborationRefused()
+        with self._connection(write=True) as connection:
+            run, state = self._chat_next(connection, owner_ref, run_id, previous_host, plan_digest)
+            if (state["reply_ids"] != expected_replies or state["used"] != used
+                    or run.get("staged") and host_id.startswith(_PAUSE_HOST)):
+                raise CollaborationRefused()
+            claimed = connection.execute(
+                "UPDATE collaboration_chat_runs SET host_id=?,updated_at=? "
+                "WHERE owner_ref=? AND run_id=? AND host_id=? AND status='running' "
+                "AND rowid=(SELECT MAX(rowid) FROM collaboration_chat_runs "
+                "WHERE owner_ref=? AND group_id=?)",
+                (host_id, _now(), owner_ref, run_id, previous_host, owner_ref, run["group_id"]),
+            )
+            if claimed.rowcount != 1:
+                raise CollaborationRefused()
+            self._event(connection, owner_ref, "collaboration.chat_run_resumed",
+                        group_id=run["group_id"], run_id=run_id, host_id=host_id,
+                        previous_host=previous_host, published=len(expected_replies), used=used)
+            return self._chat_run(connection, owner_ref, run_id)
+
     def chat_start_run(self, *, owner_ref, run_id, host_id, group_id, message_id, content,
-                       recipient_ids, parent_message_id=None, delegation_authorized=False):
+                       recipient_ids, parent_message_id=None, delegation_authorized=False,
+                       review_kind=None, required_reports=(), checkpoint=None, allowances=None,
+                       staged=False):
         """Atomically admit a human-directed delivery; no durable grant is created."""
         from shared.group_chat import group_identity_values, group_request_id
 
@@ -647,6 +906,23 @@ class CollaborationRepository:
                 group_request_id(run_id, target)
         except (TypeError, ValueError):
             raise CollaborationRefused() from None
+        _validate_reports(required_reports, recipients, parent_message_id)
+        if (type(staged) is not bool
+                or staged and (checkpoint is None or host_id.startswith(_PAUSE_HOST))):
+            raise CollaborationRefused()
+        if checkpoint is not None and (
+                type(checkpoint) is not str or not _PLAN_DIGEST.fullmatch(checkpoint)
+                or parent_message_id is not None or len(recipients) < 2):
+            raise CollaborationRefused()
+        if checkpoint is not None:
+            _validate_allowances(allowances, recipients)
+            allowances = allowances.copy()
+        elif allowances is not None:
+            raise CollaborationRefused()
+        if review_kind is not None and (
+                type(review_kind) is not str or review_kind not in ("review", "return")
+                or parent_message_id is None):
+            raise CollaborationRefused()
         if parent_message_id is not None:
             _identifier(parent_message_id)
         elif delegation_authorized:
@@ -661,7 +937,13 @@ class CollaborationRepository:
             if existing:
                 prior = self._chat_run(connection, owner_ref, run_id)
                 original = self._chat_message(connection, owner_ref, group_id, message_id)
+                saved = self._chat_checkpoint(connection, owner_ref, prior)
                 if (any(prior[key] != value for key, value in fields.items())
+                        or prior.get("staged", False) != staged
+                        or (saved and saved["plan_digest"]) != checkpoint
+                        or (saved and saved["allowances"]) != allowances
+                        or prior.get("required_reports", ()) != required_reports
+                        or self._chat_review_kind(connection, owner_ref, run_id) != review_kind
                         or original["content"] != content
                         or (parent_message_id is not None and not delegation_authorized)):
                     raise CollaborationRefused()
@@ -670,7 +952,7 @@ class CollaborationRepository:
             revisions, depth, source = {}, 0, None
             for target in recipients:
                 profile = self._agent(connection, owner_ref, target, active=True)
-                if target not in group["agent_ids"] or profile["model_ref"] != "default":
+                if target not in group["agent_ids"] or profile["model_ref"] not in CHAT_MODEL_REFS:
                     raise CollaborationRefused()
                 revisions[target] = profile["revision"]
             if parent_message_id is not None:
@@ -684,15 +966,17 @@ class CollaborationRepository:
                 profile = self._agent(connection, owner_ref, source, active=True)
                 if (previous["status"] != "completed" or previous["group_id"] != group_id
                         or source not in group["agent_ids"]
-                        or profile["model_ref"] != "default"):
+                        or profile["model_ref"] not in CHAT_MODEL_REFS):
                     raise CollaborationRefused()
                 revisions[source] = profile["revision"]
+                self._validate_handoff(connection, owner_ref, parent, recipients[0], review_kind)
                 depth, visited = previous["depth"] + 1, set()
                 while True:
                     if previous["run_id"] in visited or len(visited) > 3:
                         raise CollaborationRefused()
                     visited.add(previous["run_id"])
-                    if recipients[0] == parent["speaker_agent_id"]:
+                    if (recipients[0] == parent["speaker_agent_id"]
+                            and not (review_kind == "return" and previous["depth"] == 0)):
                         raise CollaborationRefused()
                     if previous["parent_message_id"] is None:
                         break
@@ -718,11 +1002,105 @@ class CollaborationRepository:
                  json.dumps(recipients), json.dumps(revisions, sort_keys=True),
                  parent_message_id, depth, stamp, stamp),
             )
+            if required_reports:
+                connection.execute(
+                    "INSERT INTO collaboration_chat_reports "
+                    "(owner_ref,run_id,required_reports) VALUES(?,?,?)",
+                    (owner_ref, run_id, json.dumps(required_reports)),
+                )
+            if checkpoint is not None:
+                connection.execute(
+                    "INSERT INTO collaboration_chat_checkpoints "
+                    "(owner_ref,run_id,plan_digest,allowances) VALUES(?,?,?,?)",
+                    (owner_ref, run_id, checkpoint, json.dumps(allowances)),
+                )
+            if staged:
+                connection.execute(
+                    "INSERT INTO collaboration_chat_stages(owner_ref,run_id) VALUES(?,?)",
+                    (owner_ref, run_id),
+                )
+            if review_kind is not None:
+                connection.execute(
+                    "INSERT INTO collaboration_chat_reviews "
+                    "(owner_ref,run_id,kind,return_of) VALUES(?,?,?,?)",
+                    (owner_ref, run_id, review_kind,
+                     parent_message_id if review_kind == "return" else None),
+                )
             self._event(connection, owner_ref, "collaboration.chat_run_started", group_id=group_id,
                         run_id=run_id, recipient_ids=recipients,
                         parent_message_id=parent_message_id, source_agent_id=source,
-                        delegation_authority="single_human_request" if source else "none")
+                        delegation_authority="single_human_request" if source else "none",
+                        **({"checkpoint": True} if checkpoint else {}),
+                        **({"staged": True} if staged else {}),
+                        **({"review_kind": review_kind} if review_kind else {}))
             return self._chat_run(connection, owner_ref, run_id)
+
+    def chat_find_send(self, *, owner_ref, run_id, group_id, recipient_ids, content,
+                       all_reports=False, staged=False):
+        """Read a matching human dispatch receipt without reauthorizing delivery."""
+        owner_ref, run_id = _owner(owner_ref), _identifier(run_id)
+        group_id, content = _identifier(group_id), _text(content, 4000)
+        if (type(recipient_ids) is not list or not 1 <= len(recipient_ids) <= 3
+                or type(staged) is not bool or staged and len(recipient_ids) < 2
+                or type(all_reports) is not bool or all_reports and len(recipient_ids) != 1):
+            raise CollaborationRefused()
+        recipients = [_identifier(value) for value in recipient_ids]
+        if len(set(recipients)) != len(recipients):
+            raise CollaborationRefused()
+        with self._connection() as connection:
+            if staged:
+                connection.execute("BEGIN")
+            if connection.execute(
+                "SELECT 1 FROM collaboration_chat_runs WHERE owner_ref=? AND run_id=?",
+                (owner_ref, run_id),
+            ).fetchone() is None:
+                return None
+            row = self._chat_run(connection, owner_ref, run_id)
+            if (row["group_id"] != group_id or row["parent_message_id"] is not None
+                    or row["recipient_ids"] != recipients
+                    or row.get("staged", False) != staged
+                    or bool(row.get("required_reports")) != all_reports
+                    or self._chat_review_kind(connection, owner_ref, run_id) is not None):
+                raise CollaborationRefused()
+            if staged:
+                self._chat_checkpoint(connection, owner_ref, row)
+            message = self._chat_message(connection, owner_ref, group_id, row["message_id"])
+            if (message["run_id"] != run_id or message["speaker_agent_id"] is not None
+                    or message["content"] != content):
+                raise CollaborationRefused()
+            return row
+
+    def chat_find_review(self, *, owner_ref, run_id, group_id, parent_message_id, target, content,
+                         review_kind="review"):
+        """Recover a receipt or preflight a fresh review before model budget checks."""
+        owner_ref, run_id = _owner(owner_ref), _identifier(run_id)
+        if type(review_kind) is not str or review_kind not in ("review", "return"):
+            raise CollaborationRefused()
+        with self._connection() as connection:
+            if connection.execute(
+                "SELECT 1 FROM collaboration_chat_runs WHERE owner_ref=? AND run_id=?",
+                (owner_ref, run_id),
+            ).fetchone() is None:
+                parent = self._chat_message(connection, owner_ref, _identifier(group_id),
+                                            _identifier(parent_message_id))
+                # Fail closed even on a depleted profile. Admission checks again
+                # in its write transaction; this read never authorizes a turn.
+                self._validate_handoff(connection, owner_ref, parent, _identifier(target),
+                                       review_kind)
+                return None
+            row = self._chat_run(connection, owner_ref, run_id)
+            # Old keyed reviews had no marker; their receipt is still readable
+            # but it never confers eligibility for a return.
+            kind = self._chat_review_kind(connection, owner_ref, run_id)
+            if ((kind or "review") != review_kind or row["group_id"] != _identifier(group_id)
+                    or row["parent_message_id"] != _identifier(parent_message_id)
+                    or row["recipient_ids"] != [_identifier(target)]):
+                raise CollaborationRefused()
+            message = self._chat_message(connection, owner_ref, group_id, row["message_id"])
+            if (message["run_id"] != run_id or message["speaker_agent_id"] is not None
+                    or message["content"] != _text(content, 4000)):
+                raise CollaborationRefused()
+            return row
 
     def chat_get_run(self, *, owner_ref, run_id):
         owner_ref, run_id = _owner(owner_ref), _identifier(run_id)
@@ -754,21 +1132,65 @@ class CollaborationRepository:
 
     def chat_messages(self, *, owner_ref, group_id, before=None):
         owner_ref, group_id = _owner(owner_ref), _identifier(group_id)
-        if before is not None and (type(before) is not str
-                or re.fullmatch(r"[1-9][0-9]{0,19}", before, flags=re.ASCII) is None
-                or int(before) > 2**63 - 1):
-            raise CollaborationRefused()
+        cursor = _chat_cursor(before)
         with self._connection() as connection:
             self._group(connection, owner_ref, group_id)
             rows = connection.execute(
                 "SELECT message_id,rowid FROM collaboration_messages "
                 "WHERE owner_ref=? AND group_id=? AND (? IS NULL OR rowid<?) "
                 "ORDER BY rowid DESC LIMIT 21",
-                (owner_ref, group_id, before, int(before) if before is not None else None),
+                (owner_ref, group_id, cursor, cursor),
             ).fetchall()
-            return {"messages": [self._chat_message(connection, owner_ref, group_id,
-                                                     row["message_id"])
-                                 for row in reversed(rows[:20])],
+            messages = [self._chat_message(connection, owner_ref, group_id, row["message_id"])
+                        for row in reversed(rows[:20])]
+            for message in messages:
+                message.update(self._chat_handoff(connection, owner_ref, message))
+            return {"messages": messages,
+                    "next_cursor": str(rows[19]["rowid"]) if len(rows) > 20 else None}
+
+    def chat_unfinished(self, *, owner_ref, group_id, before=None):
+        """One snapshot of open admissions. Not a grant to resume or resend."""
+        owner_ref, group_id = _owner(owner_ref), _identifier(group_id)
+        cursor = _chat_cursor(before)
+        with self._connection() as connection:
+            # Keep the page and the human-message checks on the same read snapshot.
+            if not connection.in_transaction:
+                connection.execute("BEGIN")
+            group = self._group(connection, owner_ref, group_id)
+            rows = connection.execute(
+                "SELECT run_id,rowid FROM collaboration_chat_runs "
+                "WHERE owner_ref=? AND group_id=? AND status='running' "
+                "AND (? IS NULL OR rowid<?) ORDER BY rowid DESC LIMIT 21",
+                (owner_ref, group_id, cursor, cursor),
+            ).fetchall()
+            messages, runs = [], []
+            for row in reversed(rows[:20]):
+                run = self._chat_run(connection, owner_ref, _identifier(row["run_id"]))
+                message = self._chat_message(connection, owner_ref, group_id,
+                                             _identifier(run["message_id"]))
+                parent_id = run["parent_message_id"]
+                if (run["group_id"] != group_id or run["status"] != "running"
+                        or not set(run["recipient_revisions"]).issubset(group["agent_ids"])
+                        or message["run_id"] != run["run_id"]
+                        or message["speaker_agent_id"] is not None
+                        or message["parent_message_id"] != parent_id):
+                    raise CollaborationRefused()
+                _text(message["content"], 4000)
+                if parent_id is not None:
+                    parent = self._chat_message(connection, owner_ref, group_id,
+                                                _identifier(parent_id))
+                    source = parent["speaker_agent_id"]
+                    participants = set(run["recipient_ids"]) | {source}
+                    if (source is None or parent["run_id"] is None
+                            or set(run["recipient_revisions"]) != participants):
+                        raise CollaborationRefused()
+                    previous = self._chat_run(connection, owner_ref, parent["run_id"])
+                    if (previous["status"] != "completed" or source not in previous["recipient_ids"]
+                            or previous["depth"] + 1 != run["depth"]):
+                        raise CollaborationRefused()
+                messages.append(message)
+                runs.append(run)
+            return {"messages": messages, "runs": runs,
                     "next_cursor": str(rows[19]["rowid"]) if len(rows) > 20 else None}
 
     def chat_canonical_turn(self, *, owner_ref, run_id, agent_id, request_id, record_timestamp):
@@ -799,7 +1221,8 @@ class CollaborationRepository:
             return dict(rows[0])
 
     def chat_publish_reply(self, *, owner_ref, run_id, agent_id, message_id, response_text,
-                           response_request_id, record_timestamp):
+                           response_request_id, record_timestamp, partial=False, used=None,
+                           host_id=None):
         """Store a Core-verified publication receipt, with epoch fencing in transaction."""
         from shared.group_chat import group_identity_values, group_request_id
 
@@ -813,6 +1236,7 @@ class CollaborationRepository:
         with self._connection(write=True) as connection:
             run = self._chat_run(connection, owner_ref, run_id)
             if (agent_id not in run["recipient_ids"]
+                    or type(partial) is not bool or partial and not run.get("required_reports")
                     or group_request_id(run_id, agent_id) != response_request_id):
                 raise CollaborationRefused()
             session, _, user = group_identity_values(run["group_id"], agent_id)
@@ -829,14 +1253,40 @@ class CollaborationRepository:
                 "SELECT message_id FROM collaboration_chat_replies "
                 "WHERE owner_ref=? AND run_id=? AND agent_id=?", (owner_ref, run_id, agent_id),
             ).fetchone()
+            state = self._chat_checkpoint(connection, owner_ref, run)
+            if state is not None:
+                if (_identifier(host_id) != run["host_id"] or type(used) is not int
+                        or not 1 <= used <= 12
+                        or agent_id not in state["started_ids"]):
+                    raise CollaborationRefused()
+                if previous:
+                    if not connection.execute(
+                        "SELECT 1 FROM collaboration_chat_attempts WHERE owner_ref=? "
+                        "AND run_id=? AND agent_id=? AND host_id=? AND used=?",
+                        (owner_ref, run_id, agent_id, host_id, used),
+                    ).fetchone():
+                        raise CollaborationRefused()
+                elif not 0 < used - state["used"] <= state["allowances"][len(state["charges"])]:
+                    raise CollaborationRefused()
+            elif used is not None or host_id is not None:
+                raise CollaborationRefused()
             if previous:
                 reply = self._chat_message(connection, owner_ref, run["group_id"],
                                            previous["message_id"])
                 if (reply["message_id"] != message_id or reply["content"] != response_text
+                        or (run["error_code"] == _REPORT_GAP) != partial
                         or reply["request_id"] != response_request_id):
                     raise CollaborationRefused()
                 return reply
             self._chat_live(connection, owner_ref, run)
+            if state is not None:
+                changed = connection.execute(
+                    "UPDATE collaboration_chat_attempts SET used=? WHERE owner_ref=? "
+                    "AND run_id=? AND agent_id=? AND host_id=? AND used IS NULL",
+                    (used, owner_ref, run_id, agent_id, host_id),
+                )
+                if changed.rowcount != 1:
+                    raise CollaborationRefused()
             stamp = _now()
             connection.execute(
                 "INSERT INTO collaboration_messages "
@@ -852,10 +1302,28 @@ class CollaborationRepository:
             )
             self._event(connection, owner_ref, "collaboration.chat_reply_published",
                         group_id=run["group_id"], run_id=run_id, message_id=message_id,
-                        agent_id=agent_id, request_id=response_request_id)
+                        agent_id=agent_id, request_id=response_request_id,
+                        **({"used": used} if state is not None else {}))
+            if partial:
+                self._finish_chat(connection, owner_ref, run, "failed", _REPORT_GAP)
+            elif state is not None and len(state["started_ids"]) == len(run["recipient_ids"]):
+                self._finish_chat(connection, owner_ref, run, "completed", None)
+            elif run.get("staged"):
+                # The pause nonce is the CAS predecessor, never an executable host.
+                # Rotating it also distinguishes successive pauses on a single process.
+                paused = connection.execute(
+                    "UPDATE collaboration_chat_runs SET host_id=?,updated_at=? "
+                    "WHERE owner_ref=? AND run_id=? AND host_id=? AND status='running'",
+                    (_PAUSE_HOST + uuid4().hex, _now(), owner_ref, run_id, host_id),
+                )
+                if paused.rowcount != 1:
+                    raise CollaborationRefused()
+                self._event(connection, owner_ref, "collaboration.chat_run_paused",
+                            group_id=run["group_id"], run_id=run_id,
+                            published=len(state["started_ids"]), used=used)
             return self._chat_message(connection, owner_ref, run["group_id"], message_id)
 
-    def chat_finish_run(self, *, owner_ref, run_id, status, error_code=None):
+    def chat_finish_run(self, *, owner_ref, run_id, status, error_code=None, host_id=None):
         owner_ref, run_id = _owner(owner_ref), _identifier(run_id)
         if (type(status) is not str or status not in {"completed", "failed", "cancelled"}
                 or error_code is not None and (type(error_code) is not str
@@ -868,6 +1336,12 @@ class CollaborationRepository:
                 if (run["status"], run["error_code"]) == (status, error_code):
                     return run
                 raise CollaborationRefused()
+            if error_code == _REPORT_GAP:
+                # Only the publication transaction can attest a partial delivery.
+                raise CollaborationRefused()
+            if self._chat_checkpoint(connection, owner_ref, run) is not None:
+                if status == "completed" or _identifier(host_id) != run["host_id"]:
+                    raise CollaborationRefused()
             if status == "completed":
                 self._chat_live(connection, owner_ref, run)
                 replies = connection.execute(
@@ -877,14 +1351,18 @@ class CollaborationRepository:
                 ).fetchall()
                 if {row["agent_id"] for row in replies} != set(run["recipient_ids"]):
                     raise CollaborationRefused()
-            connection.execute(
-                "UPDATE collaboration_chat_runs SET status=?,error_code=?,updated_at=? "
-                "WHERE owner_ref=? AND run_id=?", (status, error_code, _now(), owner_ref, run_id),
-            )
-            self._event(connection, owner_ref, "collaboration.chat_run_finished",
-                        group_id=run["group_id"], run_id=run_id, status=status,
-                        error_code=error_code)
+            self._finish_chat(connection, owner_ref, run, status, error_code)
             return self._chat_run(connection, owner_ref, run_id)
+
+    def _finish_chat(self, connection, owner_ref, run, status, error_code):
+        connection.execute(
+            "UPDATE collaboration_chat_runs SET status=?,error_code=?,updated_at=? "
+            "WHERE owner_ref=? AND run_id=?",
+            (status, error_code, _now(), owner_ref, run["run_id"]),
+        )
+        self._event(connection, owner_ref, "collaboration.chat_run_finished",
+                    group_id=run["group_id"], run_id=run["run_id"], status=status,
+                    error_code=error_code)
 
     def events(self, *, owner_ref, group_id=None):
         owner_ref = _owner(owner_ref)
@@ -977,6 +1455,48 @@ CREATE TABLE IF NOT EXISTS collaboration_chat_replies (
     FOREIGN KEY(owner_ref,agent_id) REFERENCES collaboration_agents(owner_ref,agent_id),
     FOREIGN KEY(owner_ref,parent_message_id) REFERENCES collaboration_messages(owner_ref,message_id)
 );
+CREATE TABLE IF NOT EXISTS collaboration_chat_checkpoints (
+    owner_ref TEXT NOT NULL, run_id TEXT NOT NULL, plan_digest TEXT NOT NULL,
+    allowances TEXT NOT NULL,
+    PRIMARY KEY(owner_ref,run_id),
+    FOREIGN KEY(owner_ref,run_id) REFERENCES collaboration_chat_runs(owner_ref,run_id)
+);
+CREATE TABLE IF NOT EXISTS collaboration_chat_stages (
+    owner_ref TEXT NOT NULL, run_id TEXT NOT NULL,
+    PRIMARY KEY(owner_ref,run_id),
+    FOREIGN KEY(owner_ref,run_id) REFERENCES collaboration_chat_checkpoints(owner_ref,run_id)
+);
+CREATE TABLE IF NOT EXISTS collaboration_chat_attempts (
+    owner_ref TEXT NOT NULL, run_id TEXT NOT NULL, agent_id TEXT NOT NULL, host_id TEXT NOT NULL,
+    used INTEGER CHECK(used BETWEEN 1 AND 12),
+    PRIMARY KEY(owner_ref,run_id,agent_id),
+    FOREIGN KEY(owner_ref,run_id) REFERENCES collaboration_chat_checkpoints(owner_ref,run_id),
+    FOREIGN KEY(owner_ref,agent_id) REFERENCES collaboration_agents(owner_ref,agent_id)
+);
+CREATE TABLE IF NOT EXISTS collaboration_chat_reports (
+    owner_ref TEXT NOT NULL, run_id TEXT NOT NULL, required_reports TEXT NOT NULL,
+    PRIMARY KEY(owner_ref,run_id),
+    FOREIGN KEY(owner_ref,run_id) REFERENCES collaboration_chat_runs(owner_ref,run_id)
+);
+CREATE TABLE IF NOT EXISTS collaboration_chat_reviews (
+    owner_ref TEXT NOT NULL, run_id TEXT NOT NULL, kind TEXT NOT NULL, return_of TEXT,
+    PRIMARY KEY(owner_ref,run_id), UNIQUE(owner_ref,return_of),
+    CHECK((kind='review' AND return_of IS NULL) OR (kind='return' AND return_of IS NOT NULL)),
+    FOREIGN KEY(owner_ref,run_id) REFERENCES collaboration_chat_runs(owner_ref,run_id),
+    FOREIGN KEY(owner_ref,return_of) REFERENCES collaboration_chat_replies(owner_ref,message_id)
+);
+-- Earlier hosts know only the depth/cycle check. A rollback must not allow
+-- them to relay a terminal answer to a third agent in an existing room.
+CREATE TRIGGER IF NOT EXISTS collaboration_terminal_review
+BEFORE INSERT ON collaboration_chat_runs
+WHEN NEW.parent_message_id IS NOT NULL AND EXISTS (
+    SELECT 1 FROM collaboration_chat_replies p
+    JOIN collaboration_chat_reviews m ON m.owner_ref=p.owner_ref AND m.run_id=p.run_id
+    WHERE p.owner_ref=NEW.owner_ref AND p.message_id=NEW.parent_message_id AND m.kind='return'
+)
+BEGIN
+    SELECT RAISE(ABORT, 'review_closed');
+END;
 CREATE INDEX IF NOT EXISTS collaboration_chat_runs_group
     ON collaboration_chat_runs(owner_ref,group_id);
 """

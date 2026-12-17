@@ -1,93 +1,381 @@
 # HANDOFF
 
-## Consolidação de UI/UX e design system da Web UI — 2026-12-14
+## 2026-12-16 · Alpha privada, candidata isolada
 
-Refinamento abrangente da superfície Web em `apps/jarvis_web/` sem frameworks
-externos, relaxamento de CSP ou alteração de contratos do Core/memória/consentimento:
+- [Instalação local e aceite](docs/operations/private-alpha.md): Windows x64
+  com Python embarcado ou Linux com Python e SQLite do sistema. Sem contas
+  externas, distribuição, troca de provedor ou migração de históricos.
+- Memória de grupo Qwen: projeção compacta no transporte local validado.
+  Não atribuir ganho de tempo à redução de bytes sem repetir a missão real.
+- [Comparação WOLF](docs/operations/wolf-alpha-review.md): instalação por
+  versão e inventário, sem adotar o executor nem copiar o perfil.
 
-- **Consentimento e compositor (`live-app.mjs`, `live-index.html`, `live-group-chat.mjs`):**
-  corrigido o reset involuntário de checkboxes de consentimento durante refreshes
-  ociosos de histórico/agentes (preservando limpeza obrigatória em submit, troca
-  de sessão, desconexão, erro ou estado ocupado do Core). Adicionados badge de
-  modo ativo, contador de caracteres (`0 / 4.000`), timer de espera, atalhos
-  `Enter` e `Ctrl/Cmd+Enter` também no chat em grupo, textarea redimensionável,
-  erro de validação inline junto ao compositor de grupo e destaque de destinatários
-  ativos na rail durante execuções em andamento.
-- **Leitura, esfera e cards (`live-chat-view.mjs`, `particle-sphere.mjs`,
-  `live-agent-profiles.mjs`, `live-conversation-history.mjs`, `live-voice-controls.mjs`):**
-  renderização estruturada segura (DOM-only, zero `innerHTML`) para parágrafos,
-  títulos, listas, blocos de código e destaques em respostas do assistente; botão
-  "Copiar" e horários locais nas mensagens; modo `thinking` visualmente distinto
-  na esfera (mantendo amplitude zero e `prefers-reduced-motion` estático); cards
-  estilizados com badges de status para agentes/grupos; datas locais no histórico
-  preservando o identificador UTC canônico; ícone SVG de microfone e tooltips de
-  estado no controle de voz local.
-- **Design system unificado (`cinematic.css`):** eliminada a camada duplicada
-  sobrescrita, consolidados tokens únicos entre Home, Chat Individual, Agentes e
-  Grupo, elevado o pareamento quando `data-paired="false"` (preservando ordem DOM),
-  adicionado workspace de 2 colunas no desktop quando histórico/agentes estão ativos,
-  removido skew 3D que degradava nitidez de texto e corrigidos alvos táteis < 44 px
-  e microtipografia.
+## 2026-12-16 · Fluidez e teste privado
 
-Validação: 1.751 testes Node (`apps/jarvis_web/tests/*.test.mjs`, incluindo 12 novos
-em `ui-ux-enhancements.test.mjs`), testes Python focados (contratos Web, API de
-capacidades, console doctor/registry, memory-service, gate e limpeza temporária) e
-gate `quick` (agora incluindo os testes Node Web) aprovados. Gate `standard` completo
-segue pendente para liberação. Sem alteração de credenciais, históricos ou políticas do Core.
+No grupo adaptativo local Qwen, o contrato explícito de todas as fontes
+seleciona a coleta pelo Core antes da síntese. Sem esse contrato permanece
+a decisão normal do modelo. A interface reduz atualizações repetidas e
+confere o histórico ao cancelar. [Missão](docs/operations/supervised-mission.md)
+e [critérios de beta individual](docs/operations/private-beta-readiness.md).
+Perfis locais puros usam a pasta do usuário Windows; conhecimento padrão
+é resolvido na árvore da aplicação. Não há aceite de instalador nem de
+acesso remoto multiusuário.
 
-### Extensão sistêmica e limpeza visual Desktop/Mobile — 2026-12-14
+## 2026-12-16 · Pulse e devolução com fontes · candidata Premium
 
-- **CI, Gate e Higiene (`tools/engineering_gate.py`, `.github/workflows/engineering-gate.yml`,
-  `package.json`, `tools/clean_local_temp.py`):** os testes Node da Web UI agora rodam
-  por padrão no `engineering_gate.py` (opt-out `--skip-web`) e no CI com Node 22; criado
-  `clean_local_temp.py` (dry-run padrão, `--apply` removeu 82 diretórios temporários
-  órfãos na raiz — 2.123 arquivos / 338,55 MB liberados sem tocar `.jarvis_runtime`).
-- **Modularização e Contratos (`apps/jarvis_web/live-schema.mjs`, `apps/jarvis_api/local_server.py`,
-  `services/memory-service/src/memory_service/repository_models.py`,
-  `apps/jarvis_console/commands/doctor.py`):** validadores JS duplicados centralizados em
-  `live-schema.mjs` com backoff adaptativo de polling (`500 -> 750 -> 1000 ms`); adicionado
-  `GET /api/capabilities` autenticado (CSRF obrigatório, apenas flags booleanas); extraídos
-  30 modelos/row-mappers de `memory_service/repository.py` para `repository_models.py` com
-  re-export integral; adicionado `doctor --compact` no console.
-- **Declutter Desktop/Mobile e UX complementar (`live-index.html`, `live-app.mjs`,
-  `live-group-chat.mjs`, `live-conversation-history.mjs`, `live-chat-view.mjs`, `cinematic.css`):**
-  toggle `Recolher painéis` / `Mostrar painéis` (inicia recolhido em `<= 760px` para evitar
-  ~1.900 px de cards antes do compositor no mobile), esfera mobile compacta (`210px`) e
-  barra sticky mobile de 1 linha (`48px`), barra de voz enxuta em `idle`, badge de aviso
-  prévio de expiração de sessão (`<= 120s`), marcação de cards indisponíveis no host por
-  sessão, autocomplete de `@menções` por teclado no grupo, filtro local de histórico e
-  botão `Ir para o final ↓` no chat individual.
-- **Limpeza visual da área de rodapé (`live-index.html`, `live-app.mjs`, `cinematic.css`,
-  `tests/ui-ux-enhancements.test.mjs`):** reduzida a densidade visual abaixo do compositor
-  no chat individual (desktop e mobile) e no chat em grupo — detalhes longos dos 3 cards de
-  consentimento recolhidos visualmente por padrão (acessíveis via leitores de tela e exibidos
-  automaticamente ao marcar/focar o card ou clicar em `Uso dos dados` / `Ocultar detalhes`),
-  botões desabilitados de espera (`Parar de aguardar`, `Consultar resultado` e `Cancelar grupo`)
-  ocultos em repouso, contador `0 / 4.000` movido para a linha de destinatário no grupo,
-  barra de voz local em repouso condensada em linha única sem borda, aviso `.wait-help`
-  exibido apenas durante espera/ticket (`data-has-ticket`), e chips `.suggestions` ocultos
-  quando a conversa já está ativa (`data-chat="active"`).
-- **Redesign App Shell + APIs de fluidez (`apps/jarvis_web/app-shell.css`, `live-index.html`,
-  `live-app.mjs`, `live-controller.mjs`, `live-conversation-history.mjs`, `live-group-chat.mjs`,
-  `apps/jarvis_api/analysis_validation.py`, `analysis_service.py`, `conversation_history.py`,
-  `local_server.py`):**
-  - **App Shell nativo (zero frameworks/CDNs, CSP preservado):** sidebar retrátil/drawer à
-    esquerda (`#live-sidebar` com cabeçalho e rodapé sticky), barra superior minimalista com
-    abas `Conversa | Painel` (separando o dashboard do fluxo de diálogo), drawer lateral de
-    `Ajustes` quando pareado (mantendo pareamento centralizado quando `data-paired="false"`),
-    atalhos `Ctrl+K` (busca lateral) e `Esc`, compositor unificado com bandeja sob demanda
-    `Modo e autorizações` + filtragem de capacidades do host via flags injetadas pelo servidor
-    (`data-capabilities-known="true"`), e botão de retry inline no chat em grupo preservando
-    consentimento explícito.
-  - **APIs locais read-only/cooperativas e modularização:** `GET /api/conversations/previews`
-    (títulos reais extraídos em modo somente leitura do 1º turno em `memory.db`, mantendo
-    `jarvis-local-conversation-list-v1` intacto), `GET /api/results/{ticket}/events` (stream
-    SSE limitado de fases e envelope final com fallback automático para polling adaptativo),
-    `POST /api/results/{ticket}/cancel` (sinalização cooperativa de cancelamento sem rollback
-    silencioso do Core), e extração de `apps/jarvis_api/analysis_validation.py`.
-  - **Validação visual em Chromium real:** inspecionado em `1440×900` e `390×844` (0 erros de
-    console, 0 px de overflow horizontal, topbar mobile em linha única sem sobreposição,
-    placeholder limpo, alinhamento da aba `Painel` e do chat em grupo).
+O autor pode receber a própria análise e citações do Core ao fechar a
+revisão. Consentimento separado, sem ampliar as leituras do revisor.
+Fontes na conversa, parecer separado; Live segue local. A opção é
+desligada por padrão. Ver [operação e limites](docs/operations/supervised-mission.md).
+Não inferir êxito de modelo ou aprovação do gate pelo recibo HTTP.
+
+## 2026-12-16 · Live e admissão nativa na União
+
+Na conversa pareada, Live abre por gesto uma janela local, com indicação
+de mudanças por região, pausa, interrupção e comandos de voz confirmados.
+Não é compreensão semântica nem controle remoto. O adaptador nativo inclui
+o digest revisado de 0.178.0-alpha.5; sem alterar catálogo, relay ou conta.
+Ver [operação e rollback](docs/operations/supervised-mission.md).
+Missão simulada, aceitação em navegador e prova por modelo são distintas;
+consultar os recibos da rodada live-1612 antes de considerar promoção.
+
+## 2026-12-16 · Missão supervisionada na União
+
+Pulse sugere um destinatário inequívoco sem envio automático e exibe a memória
+da missão quando a análise e a revisão estão na página. Pilotos fora do fluxo
+padrão: leituras sintéticas paralelas com retomada por item e intervenção
+humana no leitor de loopback. Não habilitam escrita, provedores ou desktop.
+Ver [operação, teste e reversão](docs/operations/supervised-mission.md).
+O recibo do standard da rodada anterior não cobre estas mudanças.
+
+## 2026-12-16 · União local: estabilidade HTTP e encerramento MCP
+
+Cada consulta de ticket confere o workspace e lê seleção e identidade no mesmo
+SELECT. Cada página de grupo abre, sob demanda, um par de conexões somente
+leitura; os vínculos e recibos continuam verificados por resposta. Não há
+reuso entre requisições. Os testes de perda do 202 fecham explicitamente a
+saída do socket e exigem uma única confirmação interceptada. Mantidos os 2 s.
+No MCP, só a limpeza do diretório próprio após encerramento tolera brevemente
+WinError 32. Erro persistente falha; nenhuma chamada é repetida.
+
+Quatro casos HTTP antes intermitentes e duas regressões passaram isoladamente.
+O resultado integral exige o recibo do standard desta revisão. Sem promoção.
+Para reverter, usar a candidata anterior; não há migração de banco.
+
+## Pulse e App Shell · consolidação local
+
+Candidata local, sem publicação. A interface consulta os modos do perfil após
+parear, sem substituir a autorização individual. Histórico com títulos do primeiro
+turno e busca lateral, ajustes modais, fases SSE com consulta do mesmo ticket
+quando a transmissão cai. Parar de aguardar não cancela; solicitar cancelamento
+não garante reversão. A recuperação no grupo só consulta, sem repetir o envio.
+Ver docs/operations/pulse-app-shell.md. Para reverter, iniciar a candidata Prisma
+anterior. Não migrar dados ou mesclar perfis entre as cópias.
+
+## 2026-12-14 · Pulse + Neon, segunda consolidação local (Prisma)
+
+Base Neon + Pulse isolada; reuso seletivo das mudanças posteriores do Gemini. Não substituir diretamente a pasta Web ou o repositório de memória do checkout: a candidata conserva grupos por etapas, retomada, agentes e validação concorrente de revisões. Consulta autenticada das capacidades do destino (não é autorização); autocomplete com invalidação de consentimentos; aviso de expiração; ajustes de tablet e 320 px. Uma única busca local Ctrl+K, atalhos do Pulse e salto de leitura já existente. A aba Painel mantém os hologramas fora da conversa.
+
+O inventário local é somente leitura; o gate exige Node além do Python. Ver docs/operations/agent-providers.md e o registro PRISMA.md no laboratório para limites, testes e reversão. Não promovido.
+
+## 2026-12-14 · Neon + Pulse (candidata local, não promovida)
+
+Consolidação isolada sobre Pulse. Mantém o fluxo de grupo por etapas, consentimento por envio, recuperação de ticket e ditado revisável. Integra leitura estruturada, horários, estado da espera, rótulo do motor, edição de agentes e ajustes responsivos. Sem alteração de provedor, credenciais ou Core. A consulta ao Gemini 4 Neon High via Antigravity foi separada: a sessão indicada pelo usuário não estava na listagem da CLI. A versão Pulse permanece disponível para reversão. Ver registro e evidências no laboratório local, NEON-PULSE.md.
+
+### 2026-12-13 — Pulse (cópia de avaliação local)
+
+Sala coletiva com destinatário destacado e atalho após consentimento. O chat diferencia envio,
+espera e interrupção sem simular tokens. A transcrição pode ser anexada ao rascunho ou substituí-lo,
+sem enviar. Validar em ambiente sintético; microfone físico e latência de modelo não aferidos.
+Reversão no laboratório: selecionar novamente a cópia Lumen, sem migrar dados.
+
+## Conversa, rascunho e leitura · 13/12/2026
+
+Laboratório jarvis-lumen sobre jarvis-orbit. Sem integração. As ações da
+lateral agora protegem rascunhos antes de mudar de conversa. Hora local,
+realce do agente, memória destacada e código como texto são projeções da UI.
+O ensaio local usa o Core e duas propostas sintéticas, sem acesso a contas.
+Não promover sem standard desta versão. Ver docs/operations/agent-providers.md.
+
+## Interface de conversa e agentes · 13/12/2026
+
+Cópia de laboratório jarvis-orbit, derivada de jarvis-personal. Reutiliza
+componentes, permissões e transporte existentes. Sem ativar provedores.
+Os 70 testes Python da Web passaram, incluindo a bateria JS. Ensaio
+Edge local: dupla de agentes, grupo, troca de vista, filtro, autorização,
+abertura e uma resposta simulada com cópia em memória. Sem microfone real.
+Standard desta candidata ainda necessário antes de integrar.
+
+## Conversa e Painel — 13/12/2026 · laboratório isolado
+
+`jarvis-personal` deriva de `jarvis-engine-choice`. Mesma sessão, dois modos de
+visualização. Ver [operação](docs/operations/agent-providers.md). Nenhum provedor
+novo ativado. O standard aprovado da cópia anterior não homologa esta versão.
+Separadamente: sondagem explícita de sessão e encerramento de leitores do Codex.
+
+## Sessões pessoais e seletor — 13/12/2026
+
+Atualiza o piloto abaixo: Claude Code e Antigravity ACP passaram pelos
+quatro casos reais sintéticos, seis turnos cada. Não reutilizar as cotas.
+São provas individuais de terminal, não provedores habilitados na Web.
+O seletor abre uma conversa nova com um agente já configurado, sem alterar
+o modelo do histórico anterior. Veja docs/operations/agent-providers.md.
+Dois testes de retomada agora isolam relógios e dependências do subprocesso;
+sem mudança de prazo de produção. Exigir standard próprio antes da promoção.
+
+## Motores pessoais · piloto isolado · 2026-12-13
+
+Ver [operação](docs/operations/agent-providers.md). Inventário e comparação
+locais, CLI somente. Codex nativo 0.177.4: prova real em ambos os fluxos,
+quatro casos cada. ACP/Antigravity e Claude Code: testes de contrato, não
+homologados com contas reais. Nenhum novo destino ativado na Web UI.
+O gate rápido não substitui o standard. Não promover este recorte ainda.
+
+## Grupo por etapas — piloto isolado — 2026-12-13
+
+[Operação](docs/operations/agent-providers.md). O modo opcional autoriza
+um destinatário por vez. Preserva o saldo, a sala, a ordem e as entregas
+após reinício. Não converte pedidos antigos. Continua pendente a validação
+com motores reais e o gate standard desta cópia. Não promover automaticamente.
+
+## Retomada no intervalo entre agentes — cópia isolada — 2026-12-12
+
+[Operação e limites](docs/operations/agent-providers.md). Em grupos
+adaptativos, envios iniciais com chave e 2–3 destinatários registram a
+tentativa antes da inferência e confirmam a entrega junto do consumo.
+Reutiliza o recibo, o verificador de memória do Core e o banco da sala.
+Só há retomada consentida para o restante não iniciado; manter recusas
+quando houver incerteza. Piloto local sem integração, serviços reais ou
+promoção. Não estender a operações com efeitos externos.
+
+## Cobertura explícita na sala — piloto isolado — 2026-12-12
+
+Veja [operação e reversão](docs/operations/agent-providers.md). Exigência
+opcional por envio, sem nova permissão. Recibo e resposta parcial ficam
+vinculados ao mesmo pedido no SQLite. Reabrir não refaz inferências nem
+leituras; confere o contrato com a admissão, citações e eventos. Sem
+evidência, nenhuma resposta. Não encaminhar parciais. Provas locais com
+transporte sintético; manter desligado por padrão e sem promoção.
+
+## Pergunta aberta a um agente na sala — piloto isolado — 2026-12-12
+
+O [iniciador](docs/operations/agent-providers.md) aceita `--adaptive-groups`
+sem alterar o padrão. O grupo usa o mesmo turno adaptativo da conversa
+individual somente para um destinatário inicial elegível. Sem histórico
+ambiente nesse turno; em sala mista também sem lembrança canônica. Revisão
+continua explícita, sem ferramentas. O histórico usa o formato gravado.
+Na conversa pessoal, o navegador confere a primeira seleção automática com
+o ticket e a resposta persistida antes de voltar a oferecer relatórios.
+Provas sintéticas com Core e SQLite, reinício, dois servidores loopback e
+Edge na conversa pessoal. Não comprovam modelo real nem liberação.
+
+## Conversa pessoal com LM Studio — piloto isolado — 2026-12-12
+
+No [iniciador](docs/operations/agent-providers.md), opção 3 ou
+`--chat studio --studio ID`. Reutiliza o perfil de agentes, com o mesmo
+limite por processo, sem exigir outro motor. A Web identifica a rota, mas
+não escolhe o servidor. Dois limites Qwen agora impedem a abertura.
+Verificado por HTTP com respostas programadas, ferramentas e histórico
+reais em banco descartável. Falta validar modelo real e standard desta cópia.
+
+## Seletor local opcional — 2026-12-12
+
+No [menu de execução](docs/operations/agent-providers.md), o operador
+pode listar instâncias de conversa carregadas no LM Studio e conferir a
+escolha antes de abrir o workspace. Sem descoberta automática na prévia
+ou transferência de login. Testes com instâncias simuladas e servidor HTTP
+descartável. Não comprova um modelo, autenticação ou saldo de uso reais.
+
+## Consulta de interrupções em equipes — piloto local — 2026-12-12
+
+Na [sala](docs/operations/agent-providers.md), a lista de pedidos em aberto
+não depende da janela recente. A leitura não despacha trabalho. No teste
+com HTTP e SQLite, houve um encerramento explícito e 61 outras pendências
+intactas após reiniciar. Provedor e DOM de teste. Não promover com base no
+standard de outra versão.
+
+## Primeiro envio do grupo — piloto local — 2026-12-12
+
+O [painel de equipes](docs/operations/agent-providers.md) negocia recibos
+para a mensagem inicial e permite encerrar um pedido interrompido visível,
+não repetir o trabalho. Verificação com Web, HTTP e SQLite reais, DOM e
+provedor sintéticos. Sem migração. Não promover sem standard desta cópia.
+
+## Início assistido de equipes — piloto local — 2026-12-12
+
+Use [o menu](docs/operations/agent-providers.md) para escolher o chat, os
+destinos adicionais e, separadamente, a recuperação de login. Sem `--run`,
+somente prévia. Cada início do menu exige aprovação para um novo orçamento
+de processo antes de abrir um histórico segregado pela equipe configurada.
+O host convencional não ganhou permissões nem migrações. Não transferir
+uma campanha encerrada, conta do desktop ou conversa de outra equipe.
+Validar em dados sintéticos antes de qualquer uso real autorizado.
+
+## Sessão nativa na Web — piloto local — 2026-12-12
+
+Em [Meus agentes](docs/operations/agent-providers.md), o operador pode
+consultar ou restabelecer a sessão de um perfil já vinculado. Requer
+`--enable-native-accounts` além da configuração de agentes e Codex. Não
+importa logins do desktop. A consulta e a abertura do login são decisões
+distintas. Não há autenticação automática nem inferência por essa rota.
+Prova com Edge, HTTP, sessão e pipe de teste; sem conta real. Não promover
+sem o gate desta versão e validação real autorizada por destino.
+
+## Segundo perfil nativo para agentes — piloto isolado — 2026-12-12
+
+O host pode oferecer `codex-agent` junto do diálogo pessoal e dos perfis
+locais. Desligado por padrão. Não importar a sessão da área de trabalho.
+Use o [guia](docs/operations/agent-providers.md) para configuração,
+consentimento e reversão. O chat do grupo não envia contexto automático
+sem histórico habilitado, mesmo quando todos usam um só motor. Revisão
+explícita preservada. Não ativar o remoto apenas porque os testes com pares
+simulados passaram: eles não validam login real, plano nem direito de uso.
+
+## Catálogo após criação — piloto Web — 2026-12-12
+
+Somente para o diálogo privado adaptativo com suporte já negociado,
+uma alteração confirmada pode ser seguida de uma consulta de destinos.
+Não repetir a criação nem substituir a autorização por pergunta.
+Ver [diálogo adaptativo](docs/operations/adaptive-web.md).
+
+## Vencimento durante trabalho em andamento — piloto — 2026-12-12
+
+O pareamento Web vincula os pontos de cancelamento já existentes ao
+vencimento do servidor. Cobre a pausa antes de uma leitura e a troca de
+destinatário em um grupo, mesmo sem consulta do navegador. Não promete
+rollback ou interrupção física de chamadas em andamento. Ver
+[escopo e limitações](docs/operations/web-agent-profiles.md).
+
+## Diálogo privado com fontes por agente — piloto — 2026-12-12
+
+Com os [três opt-ins](docs/operations/adaptive-web.md), uma pergunta no
+chat privado pode exigir todos os relatórios autorizados **daquele destino**.
+Sem exigência explícita o agente pode responder sem consultar relatórios.
+Não há herança do catálogo pessoal por um perfil local separado, repasse ao
+grupo ou nova credencial. Desligar `--enable-adaptive-agents` reverte novos
+pedidos ao fluxo anterior sem apagar o histórico.
+
+## Primeiro vínculo nativo com escopo escolhido — piloto — 2026-12-12
+
+Na criação inicial, histórico e relatórios são opções independentes do
+operador, com confirmações próprias. Sem opções novas, o perfil continua
+de diálogo simples. Nenhuma conversão, troca de conta ou login implícito.
+Consulte [primeiro vínculo](docs/operations/agent-providers.md).
+
+## Antes de encaminhar ao provedor — piloto local — 2026-12-12
+
+Validar a composição do turno de grupo antes de gastar a proposta e na
+releitura. Se o perfil não admitir a revisão, preservar o texto sem tentar
+outro motor. Em caso de dúvida, recuperar a entrega pelo recibo, sem repetir.
+Consulte [motores por agente](docs/operations/agent-providers.md).
+
+## Resposta textual no chat de grupo — piloto local — 2026-12-12
+
+O texto sugerido por **Devolver** antes era recusado como análise. O host
+agora vincula a resposta restrita ao pedido exato. A revisão não seleciona
+relatórios nem possui poderes operacionais. A conversa comum e a delegação
+continuam com o fluxo anterior. [Restrições](docs/operations/agent-providers.md).
+
+## Informação de destino na Web — candidato isolado — 2026-12-12
+
+Em **Meus agentes → Atualizar agentes**, o operador pareado consulta os
+limites locais dos perfis de conversa e vê se o transporte é de teste.
+O cliente não verifica assinaturas, login ou disponibilidade do servidor
+de modelo. [Interpretação e reversão](docs/operations/agent-providers.md).
+
+## Devolução ao autor no grupo — candidato isolado — 2026-12-12
+
+[Operação e reversão](docs/operations/agent-providers.md). Uma revisão nova,
+restrita e concluída de uma resposta inicial pode voltar uma vez ao autor
+com nova aprovação humana. Só a revisão escolhida e a pergunta seguem
+como conteúdo de conversa. A resposta não pode originar outro repasse.
+O recibo continua consultável após reinício; cancelar não abre outra tentativa.
+Clientes sem suporte continuam recebendo a projeção anterior. Não abrir
+um workspace com devoluções no host anterior, que não entende o encerramento.
+
+## Modelo por agente — LM Studio opcional — 2026-12-12
+
+[Como configurar e desligar](docs/operations/agent-providers.md). O host pode
+oferecer um modelo do LM Studio para agentes ao lado de Ollama e/ou Codex.
+O chat pessoal não muda. O modelo declarado faz parte do vínculo persistente
+do agente. Sem fallback ao remover a configuração. O operador precisa confirmar
+o modelo servido e os limites de encaminhamento: loopback não autentica os
+pesos. Testes com pares programados e HTTP local não homologam o servidor real.
+
+## V6.2 — revisão confirmável e primeiro vínculo — 2026-12-12
+
+[Guia de operação](docs/operations/agent-providers.md). Preparar revisão
+passa a pedir uma única resposta sem ferramentas ou histórico extra. Se a
+confirmação se perder, Atualizar grupo consulta o recibo pelo ID esperado;
+não reenvie. Delegação normal permanece separada. A CLI nativa permite
+preparar o primeiro perfil, verificar a conta do cliente oficial e confirmar
+o vínculo para diálogo em ações distintas. Nenhuma conta real validada aqui.
+Não promover como padrão. Provas com pares sintéticos não substituem o gate.
+
+## V6.1 — proteção de retomada e compatibilidade — 2026-12-12
+
+[Limites do piloto](docs/operations/agent-providers.md). Na V6 um destino
+pessoal diferente recebeu o marcador sintético nas duas direções. Não use
+a V6 para dados pessoais. Na V6.1, zero propostas ao outro perfil nos mesmos
+controles. Metadado aditivo apenas em conversas pessoais novas com motor.
+Abra um workspace de laboratório separado. O limite por número de palavras
+não impede sozinho o diálogo curto de grupo vinculado e sem efeitos.
+CLI nativa 0.177.1 conferida offline; não comprova conta nem assinatura.
+O gate standard de outra candidata não homologa esta revisão.
+
+## V6 — motores por agente, candidata isolada — 2026-12-12
+
+[Operação e limites](docs/operations/agent-providers.md). CLI do host opt-in,
+sem credenciais no navegador. Perfil nativo vinculado ou Qwen local; o alias
+fica no agente, não na pergunta. Sala mista não herda histórico automático.
+Somente a resposta escolhida pode ser encaminhada com consentimento.
+Testar com fontes sintéticas. A CLI de conta usa o cliente oficial, não
+provisiona conta nova nem certifica saldo. Sem promoção ou troca de default.
+
+## V5.1 — revisão local em separado — 2026-12-12
+
+[Chat local](docs/operations/adaptive-web.md) com Qwen já instalado. Mesmo
+orçamento finito e consentimento por pergunta; nenhuma descoberta ou troca
+de modelo a partir do navegador. Uma citação inexata com fontes obrigatórias
+verificadas pode conservar apenas trechos do host. Os recibos do lote de
+eventos do SQLite nativo são gravados em uma transação, sem alterar os IDs.
+O teste com cliente real e servidor sintético não prova inferência real. O
+gate iniciado na V5 e a campanha do Core V5 não qualificam este delta.
+
+## V5 — fontes por turno, memória e continuidade — 2026-12-12
+
+Candidata isolada sem promoção. [Harness](docs/operations/adaptive-harness.md):
+as únicas leituras pendentes obrigatórias apresentadas ao modelo estão no
+catálogo autorizado. Sem histórico de usuário, a resposta estruturada local
+não oferece uma lembrança positiva. [Web v2](docs/operations/adaptive-web.md):
+exigir todas as fontes do perfil é opcional e vale para um pedido pessoal.
+[Checagens](docs/operations/receipt-harness.md): um novo job autorizado pode
+comparar com o recibo anterior sem reler o arquivo antigo. Não há scheduler.
+Não ativar por padrão. Distinguir a prova do Core local do teste HTTP com
+provedor injetado. Não confundir reabertura do estado com nova autorização.
+
+## Chat Web adaptativo e recuperação explícita — 2026-12-11
+
+Cópia isolada web-v4, sem promoção. [Web v2](docs/operations/adaptive-web.md):
+o servidor pode optar por diálogo adaptativo para o perfil nativo pessoal
+com ferramentas. As respostas parciais mostram citações verificadas e não
+são narradas. A leitura do histórico confere recibos após reinício. O cliente
+não atribui permissões; o contrato v1 continua padrão. [Recuperação](docs/operations/recovery-v4.md):
+status de tarefa autorizada e reconciliação explícita sem novo despacho.
+O runner sem modelo rejeita também um perfil de diálogo. Testes focados com
+HTTP local, SQLite, subprocessos e projeção Node; sem inferência de produção.
+A comparação do Qwen local usa o Core congelado anterior a estas alterações,
+não testa o perfil nativo Web e não autoriza mudança de default.
+
+## Harness de leitura adaptativa — 2026-12-11
+
+Candidata isolada, sem promoção. O host pode vincular um único turno ao perfil
+de diálogo com relatórios por [with_adaptive_turn](docs/operations/adaptive-harness.md).
+Respostas diretas, chamadas e síntese citada compartilham o mesmo orçamento.
+Cobertura explícita e recibos, revisão delegada por chave, CSV projetado e
+comparador offline são recortes independentes. Não ativar pela Web nem
+substituir os caminhos legados sem validar o tratamento de parciais, a conta,
+o gate integral e a recuperação em condições reais.
 
 ## Consentimento de revisão e deduplicação concorrente — 2026-11-22
 

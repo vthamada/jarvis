@@ -34,6 +34,10 @@ def check_report(report: Path, *, authorized=False, previous_sha256=None) -> dic
     digest = hashlib.sha256(observed.encode("utf-8")).hexdigest()
     state = ("baseline" if previous_sha256 is None else
              "unchanged" if digest == previous_sha256 else "changed")
+    return _observation(state, digest)
+
+
+def _observation(state: str, digest: str) -> dict:
     return {
         "schema_version": _SCHEMA,
         "status": state,

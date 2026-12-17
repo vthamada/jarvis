@@ -9,6 +9,7 @@ ANALYSIS_GENERATIVE_SCHEMA = "jarvis-local-analysis-v2"
 CONVERSATION_SCHEMA = "jarvis-local-conversation-v1"
 DIALOGUE_SCHEMA = "jarvis-local-dialogue-v1"
 DIALOGUE_TOOLS_SCHEMA = "jarvis-local-dialogue-tools-v1"
+ADAPTIVE_DIALOGUE_SCHEMA = "jarvis-local-dialogue-tools-v2"
 # Fixed Core MB229 diagnostics, not provider exceptions or user-supplied prose.
 GENERATIVE_ERROR_CODES = frozenset({
     "invalid_context", "invalid_composition", "input_sensitive", "cancelled",

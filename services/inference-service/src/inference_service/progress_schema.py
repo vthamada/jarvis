@@ -12,6 +12,7 @@ import json
 from apps.jarvis_hermes.replay import _build_memory_context_block, build_replay_messages
 from inference_service.native_tool_format import _identifier, _object, _progress, _text
 from inference_service.tool_loop_format import (
+    _agent_reply_profile,
     _matches,
     tool_loop_grounded_recall,
     tool_loop_response_format,
@@ -45,7 +46,7 @@ def _loads(content):
     return value
 
 
-def _messages_context(messages):
+def _messages_context(messages, *, allow_legacy_phase=False):
     if type(messages) is not list or not 1 <= len(messages) <= 8:
         _invalid()
     for index, message in enumerate(messages):
@@ -86,6 +87,18 @@ def _messages_context(messages):
         if len(body) != 1:
             _invalid()
         value = _loads(content)
+        if allow_legacy_phase and type(value) is dict and "continuation" not in value:
+            _agent_reply_profile(value)
+            return value
+        # A direct v1 phase need not carry a catalog. Only the fixed-schema
+        # transport can request this path; it still validates the exact phase
+        # and recall projection. Never relax replay, reply or adaptive inputs.
+        progress = value.get("continuation") if type(value) is dict else None
+        if (allow_legacy_phase and type(progress) is dict
+                and "required_unread_resource_ids" not in progress
+                and type(progress.get("allowed_response_kinds")) is list
+                and "reply" not in progress["allowed_response_kinds"]):
+            return value
     if (type(value) is not dict or not _FIELDS <= set(value)
             or not set(value) <= _FIELDS | _OPTIONAL):
         _invalid()

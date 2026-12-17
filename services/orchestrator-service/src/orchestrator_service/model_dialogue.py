@@ -7,13 +7,74 @@ import json
 import math
 import time
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from threading import Event
 from typing import Callable
 
 from orchestrator_service.model_tool_loop import ModelToolLoopConfig, _config_binding
+from shared.contracts import InputType
 from shared.model_inference import ModelInferencePort
 from shared.model_tool_loop import ToolAgentContext, _agent_values
+
+
+@dataclass(frozen=True)
+class AdaptiveTurn:
+    """An obligation, not an access grant. Bound to one exact host request."""
+
+    request_digest: str
+    required_reports: tuple[str, ...] = ()
+    direct_required_reads: bool = False
+
+    def __post_init__(self):
+        if (type(self.request_digest) is not str or len(self.request_digest) != 64
+                or type(self.direct_required_reads) is not bool
+                or (self.direct_required_reads and not self.required_reports)
+                or type(self.required_reports) is not tuple or len(self.required_reports) > 3
+                or any(type(key) is not str or not 1 <= len(key) <= 64 or not key.isascii()
+                       or not key.replace("-", "a").replace("_", "a").isalnum()
+                       for key in self.required_reports)
+                or len(set(self.required_reports)) != len(self.required_reports)):
+            raise ValueError("invalid_adaptive_turn")
+
+
+def _digest(contract):
+    return hashlib.sha256(json.dumps(asdict(contract), sort_keys=True, allow_nan=False,
+                                     ensure_ascii=True, default=str).encode("ascii")).hexdigest()
+
+
+def with_adaptive_turn(config, contract, *, required_reports=(), direct_required_reads=False):
+    """Host opt-in only. Neither metadata nor model output selects the policy."""
+    return replace(config, adaptive_turn=AdaptiveTurn(
+        _digest(contract), required_reports, direct_required_reads,
+    ))
+
+
+def with_peer_reply(config, contract):
+    """The host selected one text-only review, never a switch in the message."""
+    return replace(config, peer_reply_digest=_digest(contract))
+
+
+def adaptive_turn_for(core, contract):
+    config = core.model_dialogue
+    turn = getattr(config, "adaptive_turn", None)
+    if turn is None:
+        return None
+    if (not dialogue_scope_available(core) or turn.request_digest != _digest(contract)
+            or not contract.user_id or contract.canonical_user_ref != contract.user_id
+            or contract.surface_session_id != str(contract.session_id)
+            or contract.input_type != InputType.TEXT or contract.mission_id is not None
+            or contract.objective_status not in ("active", "ready")
+            or contract.objective_ref is not None or contract.project_ref is not None
+            or contract.next_action_ref is not None or contract.checkpoint_refs
+            or contract.work_item_refs or contract.artifact_refs or contract.autonomy_policy_refs
+            or contract.autonomy_confirmation_mode not in (None, "not_required")
+            or contract.adapter_action_request is not None or contract.attachments
+            or contract.action_confirmation_receipt_id is not None
+            or contract.action_confirmation_origin_request_id is not None
+            or contract.max_autonomy_level != "assist_only"
+            or contract.requested_autonomy_level != "assist_only"):
+        raise ValueError("adaptive_turn_scope_mismatch")
+    return turn
 
 
 @dataclass(frozen=True)
@@ -31,6 +92,8 @@ class ModelDialogueConfig:
     report_tools: ModelToolLoopConfig | None = field(default=None, repr=False)
     include_lexical_history: bool = False
     agent_context: ToolAgentContext | None = field(default=None, repr=False)
+    adaptive_turn: AdaptiveTurn | None = field(default=None, repr=False)
+    peer_reply_digest: str | None = field(default=None, repr=False)
 
     def __post_init__(self):
         if any(
@@ -55,6 +118,17 @@ class ModelDialogueConfig:
             _agent_values(self.agent_context)
         except (TypeError, ValueError):
             raise ValueError("invalid_dialogue_configuration") from None
+        if self.peer_reply_digest is not None and (
+            type(self.peer_reply_digest) is not str or len(self.peer_reply_digest) != 64
+            or self.agent_context is None or not self.agent_context.peer_context.strip()
+            or self.include_canonical_history or self.include_lexical_history
+            or self.report_tools is not None or self.adaptive_turn is not None
+        ):
+            raise ValueError("invalid_peer_reply")
+        if self.adaptive_turn is not None:
+            if type(self.adaptive_turn) is not AdaptiveTurn or self.report_tools is None:
+                raise ValueError("invalid_adaptive_turn")
+            self.adaptive_turn.__post_init__()
         if self.report_tools is not None:
             if type(self.report_tools) is not ModelToolLoopConfig:
                 raise ValueError("invalid_dialogue_configuration")
@@ -79,7 +153,8 @@ def _binding(config):
     return (id(config.port), config.model, config.expected_provider_id,
             config.expected_evidence_mode, config.timeout_seconds,
             config.include_canonical_history, config.include_lexical_history,
-            id(config.cancellation), id(config.clock),
+            id(config.cancellation), id(config.clock), config.peer_reply_digest,
+            asdict(config.adaptive_turn) if config.adaptive_turn is not None else None,
             (id(config.report_tools), _config_binding(config.report_tools))
             if config.report_tools is not None else None, _agent_values(config.agent_context))
 

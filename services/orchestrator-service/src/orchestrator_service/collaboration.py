@@ -260,21 +260,87 @@ class CollaborationCoordinator:
             _refused()
         return self._call(method, write=write, **values)
 
+    def _verified_chat_parent(self, group_id, message_id):
+        parent = self.chat_get_message(group_id=group_id, message_id=message_id)
+        if parent["run_id"] is None or parent["speaker_agent_id"] is None:
+            _refused()
+        final, _ = self._chat_verified_final(parent["run_id"], parent["speaker_agent_id"])
+        if final != parent["content"]:
+            _refused()
+        return parent
+
     def chat_start_run(self, *, run_id, host_id, group_id, message_id, content,
-                       recipient_ids, parent_message_id=None, delegation_authorized=False):
+                       recipient_ids, parent_message_id=None, delegation_authorized=False,
+                       review_kind=None, required_reports=(), checkpoint=None, allowances=None,
+                       staged=False):
         if parent_message_id is not None:
-            parent = self.chat_get_message(group_id=group_id, message_id=parent_message_id)
-            if parent["run_id"] is None or parent["speaker_agent_id"] is None:
-                _refused()
-            final, _ = self._chat_verified_final(parent["run_id"], parent["speaker_agent_id"])
-            if final != parent["content"]:
-                _refused()
+            parent = self._verified_chat_parent(group_id, parent_message_id)
+            if review_kind == "return":
+                # Check authorship against the original Core receipt locally.
+                # This check alone never grants permission to send its contents.
+                if parent["parent_message_id"] is None:
+                    _refused()
+                original = self._verified_chat_parent(group_id, parent["parent_message_id"])
+                if recipient_ids != [original["speaker_agent_id"]]:
+                    _refused()
         return self._chat_call(
             "chat_start_run", write=True, run_id=run_id, host_id=host_id,
             group_id=group_id, message_id=message_id, content=content,
             recipient_ids=recipient_ids, parent_message_id=parent_message_id,
-            delegation_authorized=delegation_authorized,
+            delegation_authorized=delegation_authorized, review_kind=review_kind,
+            required_reports=required_reports, checkpoint=checkpoint, allowances=allowances,
+            staged=staged,
         )
+
+    def chat_checkpoint(self, *, run_id):
+        from shared.group_chat import group_request_id
+
+        run = self.chat_validate_run(run_id=run_id)
+        saved = self._chat_call("chat_checkpoint", run_id=run_id)
+        if saved is None:
+            return None
+        # A newer Core event store paired with an older collaboration database
+        # must not turn a previously dispatched request into an unstarted one.
+        for target in run["recipient_ids"][len(saved["started_ids"]):]:
+            if self._core.observability_service.repository.list_events(
+                request_id=group_request_id(run_id, target), limit=1,
+            ):
+                _refused()
+        for agent_id, message_id in saved["reply_ids"].items():
+            reply = self._verified_chat_parent(run["group_id"], message_id)
+            if reply["run_id"] != run_id or reply["speaker_agent_id"] != agent_id:
+                _refused()
+        return saved
+
+    def chat_begin_recipient(self, *, run_id, host_id, agent_id, plan_digest):
+        return self._chat_call(
+            "chat_begin_recipient", write=True, run_id=run_id, host_id=host_id,
+            agent_id=agent_id, plan_digest=plan_digest,
+        )
+
+    def chat_takeover(self, *, run_id, host_id, previous_host, plan_digest,
+                      expected_replies, used):
+        saved = self.chat_checkpoint(run_id=run_id)
+        if (not saved or saved["reply_ids"] != expected_replies or saved["used"] != used
+                or saved["plan_digest"] != plan_digest):
+            _refused()
+        return self._chat_call(
+            "chat_takeover", write=True, run_id=run_id, host_id=host_id,
+            previous_host=previous_host, plan_digest=plan_digest,
+            expected_replies=expected_replies, used=used,
+        )
+
+    def chat_find_send(self, *, run_id, group_id, recipient_ids, content, all_reports=False,
+                       staged=False):
+        return self._chat_call("chat_find_send", run_id=run_id, group_id=group_id,
+                               recipient_ids=recipient_ids, content=content,
+                               all_reports=all_reports, staged=staged)
+
+    def chat_find_review(self, *, run_id, group_id, parent_message_id, target, content,
+                         review_kind="review"):
+        return self._chat_call("chat_find_review", run_id=run_id, group_id=group_id,
+                               parent_message_id=parent_message_id, target=target, content=content,
+                               review_kind=review_kind)
 
     def chat_get_run(self, *, run_id):
         return self._chat_call("chat_get_run", run_id=run_id)
@@ -282,11 +348,7 @@ class CollaborationCoordinator:
     def chat_validate_run(self, *, run_id):
         run = self._chat_call("chat_validate_run", run_id=run_id)
         if run["parent_message_id"] is not None:
-            parent = self.chat_get_message(group_id=run["group_id"],
-                                           message_id=run["parent_message_id"])
-            final, _ = self._chat_verified_final(parent["run_id"], parent["speaker_agent_id"])
-            if final != parent["content"]:
-                _refused()
+            self._verified_chat_parent(run["group_id"], run["parent_message_id"])
         return run
 
     def chat_runs(self, *, group_id):
@@ -295,22 +357,27 @@ class CollaborationCoordinator:
     def chat_messages(self, *, group_id, before=None):
         return self._chat_call("chat_messages", group_id=group_id, before=before)
 
+    def chat_unfinished(self, *, group_id, before=None):
+        return self._chat_call("chat_unfinished", group_id=group_id, before=before)
+
     def chat_get_message(self, *, group_id, message_id):
         return self._chat_call("chat_get_message", group_id=group_id, message_id=message_id)
 
-    def chat_finish_run(self, *, run_id, status, error_code=None):
+    def chat_finish_run(self, *, run_id, status, error_code=None, host_id=None):
         if status == "completed":
             self.chat_validate_run(run_id=run_id)
         return self._chat_call("chat_finish_run", write=True, run_id=run_id,
-                               status=status, error_code=error_code)
+                               status=status, error_code=error_code, host_id=host_id)
 
-    def _chat_verified_final(self, run_id, agent_id, response=None):
+    def _chat_verified_final(self, run_id, agent_id, response=None, *, partial=False):
         """Revalidate native request/USER/turn/events, not model-claimed authorship."""
         from shared.group_chat import group_identity_values, group_request_id
 
         try:
             run = self.chat_get_run(run_id=run_id)
-            if agent_id not in run["recipient_ids"]:
+            required = run.get("required_reports", ())
+            if (agent_id not in run["recipient_ids"] or type(partial) is not bool
+                    or partial and (not required or response is None)):
                 _refused()
             request_id = group_request_id(run_id, agent_id)
             session, principal, user = group_identity_values(run["group_id"], agent_id)
@@ -359,11 +426,29 @@ class CollaborationCoordinator:
                     or received.get("max_autonomy_level") != "assist_only"):
                 _refused()
             synthesis = payloads["response_synthesized"]
+            decision = payloads["governance_checked"].get("decision")
+            tools = synthesis.get("model_tool_loop_status")
+            dialogue = synthesis.get("model_dialogue_status", "disabled")
             if (synthesis.get("intent") != turn["intent"]
-                    or payloads["governance_checked"].get("decision")
-                    not in {"allow", "allow_with_conditions"}
-                    or sum(synthesis.get(name) == "completed" for name in
-                           ("model_dialogue_status", "model_tool_loop_status")) != 1):
+                    or decision not in {"allow", "allow_with_conditions"}):
+                _refused()
+            if required:
+                admissions = self._core.observability_service.repository.list_events(
+                    request_id=request_id, session_id=session,
+                    event_names=("adaptive_turn_admitted",), limit=2,
+                )
+                count = synthesis.get("model_tool_loop_observation_count")
+                if (len(admissions) != 1 or admissions[0].correlation_id != request_id
+                        or admissions[0].source_service != "orchestrator-service"
+                        or admissions[0].payload.get("required_count") != len(required)
+                        or decision != "allow" or dialogue != "disabled"
+                        or tools != ("partial" if partial else "completed")
+                        or synthesis.get("model_tool_loop_error_code") != (
+                            "report_gap" if partial else None)
+                        or type(count) is not int or not 1 <= count <= len(required)
+                        or not partial and count != len(required)):
+                    _refused()
+            elif (dialogue, tools).count("completed") != 1 or "partial" in (dialogue, tools):
                 _refused()
             timeline = [datetime.fromisoformat(envelopes[name].timestamp.replace("Z", "+00:00"))
                         for name in names]
@@ -406,13 +491,15 @@ class CollaborationCoordinator:
         except Exception:
             raise CollaborationRefused() from None
 
-    def chat_publish_reply(self, *, run_id, agent_id, message_id, response):
+    def chat_publish_reply(self, *, run_id, agent_id, message_id, response, partial=False,
+                           host_id=None, used=None):
         self.chat_validate_run(run_id=run_id)
-        final, recorded = self._chat_verified_final(run_id, agent_id, response)
+        final, recorded = self._chat_verified_final(run_id, agent_id, response, partial=partial)
         return self._chat_call(
             "chat_publish_reply", write=True, run_id=run_id, agent_id=agent_id,
             message_id=message_id, response_text=final,
             response_request_id=str(response.request_id), record_timestamp=recorded,
+            partial=partial, host_id=host_id, used=used,
         )
 
     def _session(self, task):

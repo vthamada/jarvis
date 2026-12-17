@@ -95,6 +95,66 @@ def assert_discarded(outcome):
     assert outcome.citations == ()
 
 
+@pytest.mark.parametrize("required,limit,direct", [
+    ((), 2, True), (("documentation",), 2, True), (CONTEXT.resource_ids, 1, True),
+    (CONTEXT.resource_ids, 2, 1), (("documentation", "foreign"), 2, True),
+])
+def test_direct_reads_need_an_exact_host_contract(required, limit, direct):
+    h = Harness()
+    result = h.run(required_reports=required, grounded_recall=True, max_tool_calls=limit,
+                   direct_required_reads=direct)
+    assert result.error_code == "invalid_configuration"
+    assert not h.authorizations and not h.executions and not h.port.requests
+
+
+@pytest.mark.parametrize("blocked", CONTEXT.resource_ids)
+def test_direct_read_block_cannot_disclose_or_suppress_the_other_report(blocked):
+    h = Harness()
+
+    def decide(call):
+        grant = h.authorize(call)
+        return replace(grant, decision="block") if call.resource_id == blocked else grant
+
+    result = h.run(required_reports=CONTEXT.resource_ids, grounded_recall=True, max_tool_calls=2,
+                   direct_required_reads=True, authorize=decide)
+    assert result.status == "partial"
+    assert [call.resource_id for call in h.authorizations] == list(CONTEXT.resource_ids)
+    assert [call.resource_id for call, _ in h.executions] == [
+        name for name in CONTEXT.resource_ids if name != blocked
+    ]
+    assert not h.port.requests
+
+
+@pytest.mark.parametrize("stop", ["cancel", "deadline", "revoked"])
+def test_direct_reads_recheck_every_boundary(stop):
+    h = Harness()
+
+    def execute(call, grant):
+        observed = h.execute(call, grant)
+        if stop == "deadline":
+            h.now = 85
+        elif stop == "cancel":
+            h.cancel.set()
+        else:
+            h.allowed = False
+        return observed
+
+    result = h.run(required_reports=CONTEXT.resource_ids, grounded_recall=True, max_tool_calls=2,
+                   timeout_seconds=85, direct_required_reads=True, execute=execute)
+    assert_discarded(result)
+    assert len(h.authorizations) == len(h.executions) == 1 and not h.port.requests
+
+
+def test_remaining_time_never_exceeds_original_budget_across_binary_boundary():
+    harness = Harness()
+    harness.now = 32648.001
+    assert harness.now + 120.0 - harness.now > 120.0
+    outcome = harness.run(timeout_seconds=120.0)
+    assert outcome.status == "completed"
+    assert [request.timeout_seconds for request in harness.port.requests] == [120.0, 120.0]
+    assert len(harness.executions) == 1
+
+
 def test_complete_loop_returns_verified_quote_and_real_observation_to_model():
     harness = Harness()
     outcome = harness.run()

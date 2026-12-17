@@ -2,6 +2,7 @@
 
 from apps.jarvis_api.contracts import MAX_RESPONSE_CHARACTERS, LocalWebRejected
 from apps.jarvis_api.conversation_projection import (
+    _canonical_sections,
     _invalid,
     _text,
     conversation_metadata,
@@ -20,7 +21,7 @@ _FIELDS = {
 }
 
 
-def dialogue_tools_metadata(final, synthesis, *, expected_evidence, resource_ids):
+def dialogue_tools_metadata(final, synthesis, *, expected_evidence, resource_ids, adaptive=False):
     """Called only after canonical response/event/store readback has succeeded.
 
     The host selects this union. Neither a model field nor the presence of a
@@ -28,13 +29,16 @@ def dialogue_tools_metadata(final, synthesis, *, expected_evidence, resource_ids
     """
     try:
         _text(final, MAX_RESPONSE_CHARACTERS)
-        if type(synthesis) is not dict:
+        if (type(synthesis) is not dict
+                or adaptive and synthesis.get("intent") != "general_assistance"):
             _invalid()
         tool_status = synthesis.get("model_tool_loop_status")
         dialogue_status = synthesis.get("model_dialogue_status", "disabled")
         if tool_status != "disabled":
             if dialogue_status != "disabled":
                 _invalid()
+            if adaptive and tool_status == "partial":
+                return _partial_metadata(final, synthesis, expected_evidence, resource_ids)
             projected = conversation_metadata(
                 final, synthesis, expected_evidence=expected_evidence, resource_ids=resource_ids,
             )
@@ -47,7 +51,7 @@ def dialogue_tools_metadata(final, synthesis, *, expected_evidence, resource_ids
             reply_count = projected["dialogue_reply_characters"]
         completed = projected[prefix + "_status"] == "completed"
         if completed and synthesis.get("intent") != (
-            "analysis" if kind == "report_analysis" else "general_assistance"
+            "analysis" if kind == "report_analysis" and not adaptive else "general_assistance"
         ):
             _invalid()
         return {
@@ -66,7 +70,28 @@ def dialogue_tools_metadata(final, synthesis, *, expected_evidence, resource_ids
         _invalid()
 
 
-def dialogue_tools_narration(result):
+def _partial_metadata(final, synthesis, evidence, catalog):
+    analysis, _, cited = _canonical_sections(final, partial=True)
+    count = synthesis.get("model_tool_loop_observation_count")
+    length = synthesis.get("model_tool_loop_analysis_characters")
+    recall = synthesis.get("model_tool_loop_recall_characters")
+    if (analysis != "Partial: lacuna na verificação das fontes. Apenas trechos confirmados."
+            or type(count) is not int or count != len(cited) or not cited.issubset(catalog)
+            or synthesis.get("model_tool_loop_error_code") != "report_gap"
+            or evidence not in {"live", "injected_transport"}
+            or evidence != synthesis.get("model_tool_loop_evidence_mode")
+            or type(length) is not int or length != len(analysis)
+            or type(recall) is not int or recall != 0):
+        _invalid()
+    return {
+        "dialogue_tools_status": "partial", "dialogue_tools_error_code": "report_gap",
+        "dialogue_tools_evidence_mode": evidence, "dialogue_tools_reply_kind": "report_analysis",
+        "dialogue_tools_observation_count": count, "dialogue_tools_reply_characters": length,
+        "dialogue_tools_recall_characters": 0,
+    }
+
+
+def dialogue_tools_narration(result, *, adaptive=False):
     """Exact reply/analysis only, from a server-owned ticket; never a client string.
 
     Preserve strict child framing/USER recall and deny instead of speaking the
@@ -99,10 +124,8 @@ def dialogue_tools_narration(result):
             conversation_analysis_characters=result["dialogue_tools_reply_characters"],
             conversation_recall_characters=result["dialogue_tools_recall_characters"],
         )
-        if conversation_narration(child) is None:
+        if conversation_narration(child, adaptive=adaptive) is None:
             return None
-        from apps.jarvis_api.conversation_projection import _canonical_sections
-
         reply, _recall, _resources = _canonical_sections(result["response_text"])
         return reply
     except (LocalWebRejected, ValueError, TypeError, KeyError, IndexError, UnicodeError,

@@ -45,6 +45,7 @@ from orchestrator_service.artifact_physical_saga import (
 )
 from orchestrator_service.model_dialogue import (
     ModelDialogueConfig,
+    adaptive_turn_for,
     dialogue_scope_available,
     run_core_dialogue,
     scoped_dialogue_report_tools,
@@ -1585,12 +1586,70 @@ class OrchestratorService:
             decisions.append(f"resolve_workflow_checkpoint:{checkpoint_refs[0]}")
         return list(dict.fromkeys(decisions))
 
+    def _bound_group_dialogue(self, contract):
+        """A host-selected group participant, never a hint from the message alone."""
+        from shared.group_chat import group_identity_values, group_request_id
+
+        context = self.model_dialogue.agent_context
+        refs = contract.metadata.get("group_chat") if type(contract.metadata) is dict else None
+        if (context is None or type(refs) is not dict or refs.get("authority") != "none"
+                or refs.get("agent_id") != context.agent_id
+                or contract.channel != ChannelType.WEB or contract.input_type != InputType.TEXT
+                or contract.surface_id != "surface://local-analysis"
+                or contract.surface_kind != "web"
+                or contract.surface_capability_scope != [] or contract.attachments
+                or contract.requested_autonomy_level != "assist_only"
+                or contract.max_autonomy_level != "assist_only"
+                or contract.autonomy_confirmation_mode is not None or contract.autonomy_policy_refs
+                or contract.action_confirmation_receipt_id is not None
+                or contract.action_confirmation_origin_request_id is not None
+                or contract.objective_ref is not None or contract.project_ref is not None
+                or contract.next_action_ref is not None or contract.work_item_refs
+                or contract.artifact_refs or contract.checkpoint_refs):
+            return False
+        try:
+            session, operator, user = group_identity_values(refs.get("group_id"), context.agent_id)
+            request = group_request_id(refs.get("run_id"), context.agent_id)
+        except ValueError:
+            return False
+        return (contract.request_id == request
+                and contract.session_id == contract.surface_session_id == session
+                and contract.operator_identity_ref == operator
+                and contract.user_id == contract.canonical_user_ref == user)
+
     def handle_input(
         self, contract: InputContract, *,
         reviewed_knowledge: ReviewedKnowledgeContext | None = None, knowledge_review=None,
     ) -> OrchestratorResponse:
         """Execute the orchestrated flow for a normalized input contract."""
 
+        adaptive = adaptive_turn_for(self, contract)
+        if adaptive is not None and (
+            reviewed_knowledge is not None or knowledge_review is not None
+            or self.executive_engine.extract_risk_markers(contract.content)
+        ):
+            raise ValueError("adaptive_turn_scope_mismatch")
+        peer_digest = getattr(self.model_dialogue, "peer_reply_digest", None)
+        if peer_digest is not None:
+            from executive_engine.intent_scope import inspect_intent_scope
+
+            from orchestrator_service.model_dialogue import _digest
+
+            if (not dialogue_scope_available(self) or peer_digest != _digest(contract)
+                    or contract.adapter_action_request is not None
+                    or contract.mission_id is not None
+                    or reviewed_knowledge is not None or knowledge_review is not None
+                    or not self._bound_group_dialogue(contract)):
+                raise ValueError("peer_reply_scope_mismatch")
+            scope = inspect_intent_scope(contract.content)
+            if (scope.execution_hits or scope.uncertainty
+                    or self.executive_engine.extract_risk_markers(contract.content)):
+                raise ValueError("peer_reply_scope_mismatch")
+        expected_profile = None
+        if adaptive is not None or peer_digest is not None:
+            from orchestrator_service.model_dialogue import _binding
+
+            expected_profile = (self.model_dialogue, _binding(self.model_dialogue))
         contract, reviewed_knowledge = self._prepare_reviewed_knowledge(
             contract, reviewed_knowledge, knowledge_review,
         )
@@ -1615,11 +1674,29 @@ class OrchestratorService:
         events = continuity_result.events
         memory_recovery_result = continuity_result.memory_recovery_result
 
-        if (dialogue_scope_available(self) and contract.adapter_action_request is None
+        bound_group = False
+        if adaptive is not None or peer_digest is not None:
+            # The selected peer is text, not a report source. A request to
+            # analyse the text cannot open the analysis/operation workflow.
+            directive = ExecutiveDirective(
+                intent="general_assistance", intent_confidence=1.0, requires_clarification=False,
+                should_query_knowledge=False, should_execute_operation=False,
+                preferred_response_mode="direct_guidance", risk_markers=[], mind_hints=[],
+                dominant_goal=("Peer response" if peer_digest else "Read-only assistance"),
+                secondary_goals=[], ambiguity_reason=None,
+                identity_mode=self.executive_engine.identity_mode(
+                    intent="general_assistance", blocked=False,
+                    preferred_response_mode="direct_guidance"),
+            )
+        elif (dialogue_scope_available(self) and contract.adapter_action_request is None
                 and contract.mission_id is None and reviewed_knowledge is None):
-            # Resolve only whole social utterances before planning/governance.
-            # Input metadata cannot select this host-only, tool-free context.
-            directive = self.executive_engine.direct(contract, allow_social_turns=True)
+            # In a bound group, brevity alone need not prevent a tool-free
+            # reply or a clarification in prose. Never rewrite the raw query.
+            bound_group = self._bound_group_dialogue(contract)
+            directive = self.executive_engine.direct(
+                contract, allow_social_turns=True,
+                allow_brief_dialogue=bound_group,
+            )
         else:
             directive = self.executive_engine.direct(contract)
         identity_profile = self.identity_engine.get_profile()
@@ -1802,12 +1879,28 @@ class OrchestratorService:
                 knowledge_result=knowledge_result,
                 memory_route_guidance=memory_route_guidance,
         )
-        if planning_context.conversation_only:
+        if adaptive is not None:
+            events.append(self.make_event("adaptive_turn_admitted", contract, {
+                "scope": "host_readonly", "required_count": len(adaptive.required_reports),
+                "authority": "none", "handoffs": [],
+            }))
+        elif planning_context.conversation_only:
             events.append(self.make_event("model_dialogue_scope_selected", contract, {
                 "scope": "conversation_only", "tools": [], "handoffs": [],
                 "authority": "host_constraint",
             }))
-        deliberative_plan = self.planning_engine.build_task_plan(planning_context)
+        # A report name must not turn an approved read into an artifact workflow.
+        # Keep the classified analysis and its mandatory read/citation contract.
+        if (bound_group and self.model_dialogue.report_tools is not None
+                and directive.intent == "analysis" and not directive.requires_clarification
+                and not directive.risk_markers and not directive.should_execute_operation):
+            deliberative_plan = self.planning_engine.readonly_envelope(
+                planning_context, group_report=True,
+            )
+        elif adaptive is not None:
+            deliberative_plan = self.planning_engine.readonly_envelope(planning_context)
+        else:
+            deliberative_plan = self.planning_engine.build_task_plan(planning_context)
         memory_influence_decision = deliberative_plan.memory_influence_policy_decision
         if memory_influence_decision is None:
             raise RuntimeError("planning omitted governed memory influence decision")
@@ -2425,6 +2518,18 @@ class OrchestratorService:
                 if invocation.linked_domain
             ],
         )
+        if expected_profile is not None and (
+            self.model_dialogue is not expected_profile[0]
+            or _binding(self.model_dialogue) != expected_profile[1]
+            or adaptive_turn_for(self, contract) is not adaptive
+        ):
+            raise ValueError("adaptive_turn_scope_mismatch")
+        if getattr(self.model_dialogue, "peer_reply_digest", None) != peer_digest or (
+            peer_digest is not None and peer_digest != _digest(contract)
+        ):
+            raise ValueError("peer_reply_scope_mismatch")
+        if expected_profile is None and getattr(self.model_dialogue, "adaptive_turn", None):
+            raise ValueError("adaptive_turn_scope_mismatch")
         synthesis_result = self._compose_response(
             contract=contract,
             directive=directive,
@@ -6593,15 +6698,28 @@ class OrchestratorService:
                 if tool_loop_events is not None:
                     tool_loop_events.append(self.make_event(name, contract, payload))
 
+            adaptive = adaptive_turn_for(self, contract)
             if (getattr(self.model_dialogue, "report_tools", None) is not None
-                    and synthesis_input.intent == "analysis"):
-                # Route only a natively classified report task. General dialogue
-                # keeps its strict tool-free protocol; report finals keep their
-                # mandatory observations/citations and separate USER attribution.
+                    and (synthesis_input.intent == "analysis" or adaptive is not None)):
+                # Legacy profiles still use classified routing. The adaptive host
+                # admits one read-only scope; the first proposal chooses reply/read.
                 with scoped_dialogue_report_tools(self, contract, self.model_dialogue) as tools:
+                    if adaptive is not None:
+                        synthesis_input = replace(synthesis_input, adaptive_readonly=True)
                     outcome, publication_guard = run_core_tool_loop(
                         self, tools, contract, synthesis_input, emit=emit,
+                        required_reports=adaptive.required_reports if adaptive else None,
+                        direct_required_reads=adaptive.direct_required_reads if adaptive else False,
                     )
+                    if adaptive is not None and outcome.reply is not None:
+                        from shared.model_dialogue import DialogueOutcome
+
+                        return self.synthesis_engine.compose_result(replace(
+                            synthesis_input, model_dialogue_outcome=DialogueOutcome(
+                                outcome.status, outcome.error_code, outcome.evidence_mode,
+                                outcome.reply, outcome.recall_context, outcome.recall_result,
+                            ), model_dialogue_guard=publication_guard,
+                        ))
                     return self.synthesis_engine.compose_result(replace(
                         synthesis_input, model_tool_loop_outcome=outcome,
                         model_tool_loop_guard=publication_guard,

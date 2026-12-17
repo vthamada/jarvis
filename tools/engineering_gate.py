@@ -17,6 +17,7 @@ else:
     from gate_temp_retention import create_gate_temp, prune_successful_temp
 
 ROOT = Path(__file__).resolve().parent.parent
+WEB_TESTS = ROOT / "apps" / "jarvis_web" / "tests"
 PROJECT_PYTHON = ROOT / ".venv" / "Scripts" / "python.exe"
 RUNNER = str(PROJECT_PYTHON) if PROJECT_PYTHON.exists() else executable
 
@@ -58,13 +59,6 @@ def parse_args() -> Namespace:
         action="store_true",
         help="Keep successful-run fixture payload too; failed runs always retain artifacts.",
     )
-    parser.add_argument(
-        "--skip-web",
-        dest="include_web",
-        action="store_false",
-        default=True,
-        help="Skip Node web UI unit/contract tests (enabled by default in CLI runs).",
-    )
     return parser.parse_args()
 
 
@@ -90,18 +84,15 @@ def _new_temp_root(parent: Path | None = None) -> Path:
     return selected / f"jarvis-engineering-gate-{uuid4().hex}"
 
 
-def _web_node_test_files() -> list[str]:
-    web_tests = ROOT / "apps" / "jarvis_web" / "tests"
-    if not web_tests.is_dir():
-        return []
-    return [str(path.relative_to(ROOT)) for path in sorted(web_tests.glob("*.test.mjs"))]
-
-
 def build_gate_steps(
     *, mode: str, include_controlled: bool, temp_root: Path | None = None,
-    fail_fast: bool = False, include_web: bool = False,
+    fail_fast: bool = False,
 ) -> list[GateStep]:
     """Describe checks without creating or removing any temporary directory."""
+    # Enumerate without shell globbing so Windows and Linux cover the same files.
+    web_files = sorted(WEB_TESTS.glob("*.test.mjs"))
+    if not web_files:
+        raise RuntimeError("Web UI test suite not found; refusing an incomplete gate.")
     steps = [
         GateStep(
             label="mojibake check",
@@ -115,17 +106,11 @@ def build_gate_steps(
             label="ruff",
             command=[RUNNER, "-m", "ruff", "check", "."],
         ),
+        GateStep(
+            label="web node tests",
+            command=["node", "--test", "--test-concurrency=1", *map(str, web_files)],
+        ),
     ]
-
-    if include_web:
-        web_files = _web_node_test_files()
-        if web_files:
-            steps.append(
-                GateStep(
-                    label="web node tests",
-                    command=["node", "--test", "--test-concurrency=1", *web_files],
-                )
-            )
 
     if mode in {"standard", "release"}:
         pytest_basetemp = (temp_root if temp_root is not None else _new_temp_root()) / "pytest"
@@ -245,7 +230,6 @@ def main() -> None:
         include_controlled=args.include_controlled,
         temp_root=temp_root,
         fail_fast=getattr(args, "fail_fast", False),
-        include_web=getattr(args, "include_web", False),
     )
     for step in steps:
         print(f"[engineering-gate] running: {step.label}")
